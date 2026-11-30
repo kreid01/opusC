@@ -73,8 +73,11 @@ void Pong::reset(bool player1)
     reset_pos();
 }
 
-void Pong::play(float deltaTime, bool p1_forward, bool p1_backwards,
-                bool p2_forward, bool p2_backwards)
+void reset_collision()
+{
+}
+
+void Pong::play(float deltaTime, PlayerController controller)
 {
     ImGui::Begin("Options");
     if (ImGui::Button("Reset"))
@@ -89,19 +92,19 @@ void Pong::play(float deltaTime, bool p1_forward, bool p1_backwards,
     std::unique_ptr<GameObject> &paddle = objects.at(1);
     std::unique_ptr<GameObject> &paddle2 = objects.at(2);
 
-    if (p1_forward)
+    if (controller.p1_forward)
         paddle->_velocity.y = 1.0f;
-    else if (p1_backwards)
+    else if (controller.p1_backward)
         paddle->_velocity.y = -1.0f;
     else
         paddle->_velocity.y = 0;
 
-    if (p2_forward)
+    if (controller.p2_forward)
         paddle2->_velocity.y = 1.0f;
-    else if (p2_backwards)
+    else if (controller.p2_backward)
         paddle2->_velocity.y = -1.0f;
     else
         paddle2->_velocity.y = 0;
 
-    draw_objects(&objects, deltaTime, shader_program);
+    draw_objects(&objects, deltaTime, shader_program, reset_collision);
 }

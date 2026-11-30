@@ -18,7 +18,8 @@ class Breakout
 {
 public:
     std::vector<std::unique_ptr<GameObject>> objects;
-    void play(float deltaTime);
+    void play(float deltaTime, PlayerController controller);
+    void reset();
 
     Breakout(Mesh mesh)
     {
@@ -31,17 +32,25 @@ public:
             false,
             mesh);
 
+        player.controllable = true;
+
         GameObject ball = GameObject(
             glm::vec3(0.03f, 0.04f, 1.0f),
-            glm::vec3(0.0f, 0.0f, 0.0f),
+            glm::vec3(0.0f, -0.7f, 0.0f),
             glm::vec3(0.5f, 1.f, 0.0f),
             true,
             true,
             true,
             mesh);
 
+        ball.can_launch();
+
         objects.push_back(std::make_unique<GameObject>(player));
         objects.push_back(std::make_unique<GameObject>(ball));
+
+        objects[1]->linked = objects[0].get();
+
+        add_lives(mesh, 3);
 
         for (const BrickLayer &layer : load_level())
         {
@@ -50,6 +59,14 @@ public:
     }
 
 private:
+    int lives = 3;
+    void life_lost()
+    {
+        lives -= 1;
+    }
+
+    void move_objects(PlayerController controller);
+
     void export_level(std::vector<BrickLayer> brickLayers)
     {
         Json().export_bricks_json(brickLayers);
@@ -58,6 +75,28 @@ private:
     std::vector<BrickLayer> load_level()
     {
         return Json().load_bricks_level(1);
+    }
+
+    void add_lives(Mesh mesh, int lives)
+    {
+        for (float i = 0.0f; i < lives; i++)
+        {
+            float offset = i / 20.f;
+
+            GameObject life = GameObject(
+                glm::vec3(0.03f, 0.04f, 1.0f),
+                glm::vec3(-0.95f + offset, 0.95f, 0.0f),
+                glm::vec3(0.0f, 0.0f, 0.0f),
+                true,
+                false,
+                false,
+                mesh);
+
+            life.perishable = true;
+            life.perished = false;
+
+            objects.push_back(std::make_unique<GameObject>(life));
+        }
     }
 
     void add_bricks(BrickLayer brickLayer, Mesh mesh)
@@ -74,7 +113,7 @@ private:
 
             GameObject brick = GameObject(
                 glm::vec3(0.1f, 0.05f, 1.0f),
-                glm::vec3(-0.95 + offset, 0.95f - layer_offset, 1.0f),
+                glm::vec3(-0.95 + offset, 0.85f - layer_offset, 1.0f),
                 glm::vec3(0.0f, 0.0f, 0.0f),
                 false,
                 true,

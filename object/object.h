@@ -8,6 +8,7 @@ public:
     glm::vec3 _position;
     glm::vec3 _scale;
     glm::vec3 _velocity;
+    glm::vec3 _og_velocity;
     bool _circle;
     bool _collision;
     bool _bounce;
@@ -15,6 +16,15 @@ public:
 
     std::optional<glm::vec4> colour;
     std::optional<int> health;
+
+    bool controllable = false;
+    bool launchable = false;
+    bool launched = false;
+
+    GameObject *linked;
+
+    bool perishable = false;
+    bool perished = false;
 
     glm::vec4 get_dimensions()
     {
@@ -27,6 +37,25 @@ public:
             _position.y + half_scale.y);
     }
 
+    int hit_count = 0;
+
+    void increment_hit_count()
+    {
+        hit_count += 1;
+
+        if (hit_count == 4 || hit_count == 12)
+        {
+            _velocity *= 1.15;
+        }
+    }
+
+    void can_launch()
+    {
+        launchable = true;
+        launched = false;
+        _velocity = glm::vec3(0.0f, 0.0f, 0.0f);
+    }
+
     GameObject(glm::vec3 scale, glm::vec3 position,
                glm::vec3 velocity, bool circle, bool collision,
                bool bounce, Mesh mesh)
@@ -34,6 +63,7 @@ public:
           _position(position),
           _og_position(position),
           _velocity(velocity),
+          _og_velocity(velocity),
           _circle(circle),
           _collision(collision),
           _bounce(bounce),
@@ -74,6 +104,11 @@ static bool check_collision(GameObject &ball, GameObject &brick)
     if (brick.health.has_value())
     {
         brick.health.value() -= 1;
+        ball.increment_hit_count();
+    }
+
+    if (brick.controllable)
+    {
     }
 
     if (overlapX < overlapY)
@@ -96,7 +131,7 @@ static bool check_collision(GameObject &ball, GameObject &brick)
     return true;
 }
 
-static void check_wall_collision(std::unique_ptr<GameObject> &obj, float deltaTime)
+static void check_wall_collision(std::unique_ptr<GameObject> &obj, float deltaTime, std::function<void()> reset)
 {
     glm::vec4 dimensions = obj->get_dimensions();
 
@@ -109,6 +144,10 @@ static void check_wall_collision(std::unique_ptr<GameObject> &obj, float deltaTi
             // reset(obj->_velocity.x > 0.0f);
             return;
         }
+        else
+        {
+            obj->_velocity.x = 0.0f;
+        }
     }
 
     if (dimensions.z + (obj->_velocity.y * deltaTime) <= -1.0f ||
@@ -116,6 +155,7 @@ static void check_wall_collision(std::unique_ptr<GameObject> &obj, float deltaTi
     {
         if (obj->_bounce)
         {
+            reset();
             obj->_velocity.y *= -1.0f;
         }
         else
@@ -125,11 +165,16 @@ static void check_wall_collision(std::unique_ptr<GameObject> &obj, float deltaTi
     }
 }
 
-static void draw_objects(std::vector<std::unique_ptr<GameObject>> *objects, float deltaTime, int shader_program)
+static void draw_objects(std::vector<std::unique_ptr<GameObject>> *objects, float deltaTime, int shader_program, std::function<void()> reset)
 {
     for (auto &object : *objects)
     {
         if (object->health.has_value() && object->health.value() == 0)
+        {
+            continue;
+        }
+
+        if (object->perishable == true && object->perished == true)
         {
             continue;
         }
@@ -142,7 +187,8 @@ static void draw_objects(std::vector<std::unique_ptr<GameObject>> *objects, floa
             }
         }
 
-        check_wall_collision(object, deltaTime);
+        check_wall_collision(object, deltaTime, reset);
+
         object->_position += object->_velocity * deltaTime;
 
         int scale_location = glGetUniformLocation(shader_program, "scale");
@@ -170,3 +216,33 @@ static void draw_objects(std::vector<std::unique_ptr<GameObject>> *objects, floa
         object->_mesh.draw();
     }
 }
+
+class PlayerController
+{
+public:
+    bool p1_forward;
+    bool p1_backward;
+
+    bool p2_forward;
+    bool p2_backward;
+
+    bool launched;
+
+    void p1_move(bool forward)
+    {
+        p1_forward = forward, p1_backward = !forward;
+    }
+    void p2_move(bool forward)
+    {
+        p2_forward = forward, p2_backward = !forward;
+    }
+    void clear_move()
+    {
+        p1_forward = false, p2_forward = false, p1_backward = false, p2_backward = false;
+        launched = false;
+    }
+    void fire()
+    {
+        launched = true;
+    }
+};

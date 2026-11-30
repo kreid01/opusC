@@ -45,7 +45,7 @@ public:
         objects.push_back(std::make_unique<GameObject>(centerLine));
     }
 
-    void play(float deltaTime, bool p1_forward, bool p1_backwards, bool p2_forward, bool p2_backwards);
+    void play(float deltaTime, PlayerController controller);
 
 private:
     void reset_pos();

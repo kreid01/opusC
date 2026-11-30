@@ -26,16 +26,23 @@ double timeElapsed = glfwGetTime();
 float deltaTime = 0;
 
 ma_engine engine;
+PlayerController controller;
 
-bool p1_forward = false;
-bool p1_backwards = false;
+enum Game
+{
+    GPong,
+    GBreakout
+};
 
-bool p2_forward = false;
-bool p2_backwards = false;
+Game game = Game::GPong;
 
 void framebuffer_size_callback(GLFWwindow *window, int width, int height)
 {
     glViewport(0, 0, width, height);
+}
+
+void processPongInput(GLFWwindow *window)
+{
 }
 
 void processInput(GLFWwindow *window)
@@ -43,35 +50,59 @@ void processInput(GLFWwindow *window)
     if (glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS)
         glfwSetWindowShouldClose(window, true);
 
-    if (glfwGetKey(window, GLFW_KEY_W) == GLFW_PRESS)
+    if (!game)
     {
-        p1_forward = true;
         return;
     }
 
-    if (glfwGetKey(window, GLFW_KEY_S) == GLFW_PRESS)
+    if (game == Game::GPong)
     {
-        p1_backwards = true;
-        return;
+        if (glfwGetKey(window, GLFW_KEY_W) == GLFW_PRESS)
+        {
+            controller.p1_move(true);
+            return;
+        }
+
+        if (glfwGetKey(window, GLFW_KEY_S) == GLFW_PRESS)
+        {
+            controller.p1_move(false);
+            return;
+        }
+
+        if (glfwGetKey(window, GLFW_KEY_UP) == GLFW_PRESS)
+        {
+            controller.p2_move(true);
+            return;
+        }
+
+        if (glfwGetKey(window, GLFW_KEY_DOWN) == GLFW_PRESS)
+        {
+            controller.p2_move(false);
+            return;
+        }
+    }
+    else if (game == Game::GBreakout)
+    {
+        if (glfwGetKey(window, GLFW_KEY_D) == GLFW_PRESS)
+        {
+            controller.p1_move(true);
+            return;
+        }
+
+        if (glfwGetKey(window, GLFW_KEY_A) == GLFW_PRESS)
+        {
+            controller.p1_move(false);
+            return;
+        }
+
+        if (glfwGetKey(window, GLFW_KEY_W) == GLFW_PRESS)
+        {
+            controller.fire();
+            return;
+        }
     }
 
-    if (glfwGetKey(window, GLFW_KEY_UP) == GLFW_PRESS)
-    {
-        p2_forward = true;
-        return;
-    }
-
-    if (glfwGetKey(window, GLFW_KEY_DOWN) == GLFW_PRESS)
-    {
-        p2_backwards = true;
-        return;
-    }
-
-    p1_backwards = false;
-    p1_forward = false;
-
-    p2_backwards = false;
-    p2_forward = false;
+    controller.clear_move();
 }
 
 void clear()
@@ -93,14 +124,6 @@ void draw_imgui()
     ImGui::NewFrame();
 }
 
-enum Game
-{
-    GPong,
-    GBreakout
-};
-
-Game game = Game::GPong;
-
 void tick(Pong &pong, Breakout &breakout)
 {
     double currentTime = glfwGetTime();
@@ -117,11 +140,11 @@ void tick(Pong &pong, Breakout &breakout)
     {
         if (game == Game::GPong)
         {
-            pong.play(deltaTime, p1_forward, p1_backwards, p2_forward, p2_backwards);
+            pong.play(deltaTime, controller);
         }
         else if (game == Game::GBreakout)
         {
-            breakout.play(deltaTime);
+            breakout.play(deltaTime, controller);
         }
     }
     else
@@ -225,6 +248,7 @@ void main_loop()
 {
     Pong pong = Pong(_mesh.value());
     Breakout breakout = Breakout(_mesh.value());
+    controller = PlayerController();
 
     while (!glfwWindowShouldClose(window))
     {
