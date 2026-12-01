@@ -109,6 +109,21 @@ static bool check_collision(GameObject &ball, GameObject &brick)
 
     if (brick.controllable)
     {
+        float offset = ball._position.x - brick._position.x;
+        float halfWidth = (brickDimensions.y - brickDimensions.x) / 2.0f;
+        float normal = offset / halfWidth;
+
+        normal = std::clamp(normal, -1.0f, 1.0f);
+
+        float maxAngle = glm::radians(60.f);
+        float angle = normal * maxAngle;
+
+        float speed = glm::length(ball._velocity);
+
+        ball._velocity.x = speed * std::sin(angle);
+        ball._velocity.y = speed * std::cos(angle);
+
+        return true;
     }
 
     if (overlapX < overlapY)
