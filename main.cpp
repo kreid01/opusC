@@ -101,6 +101,14 @@ void processInput(GLFWwindow *window)
             return;
         }
     }
+    else if (game == Game::Flappy)
+    {
+        if (glfwGetKey(window, GLFW_KEY_SPACE) == GLFW_PRESS)
+        {
+            controller.p1_move(true);
+            return;
+        }
+    }
 
     controller.clear_move();
 }
@@ -148,7 +156,7 @@ void tick(Pong &pong, Breakout &breakout, FlappyBird &flappy_bird)
         }
         else if (game == Game::Flappy)
         {
-            flappy_bird.play();
+            flappy_bird.play(deltaTime, controller);
         }
     }
     else
@@ -201,7 +209,7 @@ void init_program()
     glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
     glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
 
-    window = glfwCreateWindow(800, 600, "LearnOpenGL", NULL, NULL);
+    window = glfwCreateWindow(800, 600, "OpusC", NULL, NULL);
     if (window == NULL)
     {
         std::cout << "Failed to create GLFW window" << std::endl;
@@ -215,6 +223,9 @@ void init_program()
         std::cout << "Failed to initialize GLAD" << std::endl;
         return;
     }
+
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 
     int width, height;
     glfwGetFramebufferSize(window, &width, &height);
@@ -277,6 +288,7 @@ void clean_up()
     ImGui::DestroyContext();
     glfwTerminate();
     ma_engine_uninit(&engine);
+    ResourceManager::clear();
 }
 
 int main()
