@@ -1,5 +1,8 @@
+#pragma once
+
 #include <meshes.h>
 #include "miniaudio.h"
+#include "shader.h"
 
 class GameObject
 {
@@ -9,18 +12,20 @@ public:
     glm::vec3 _scale;
     glm::vec3 _velocity;
     glm::vec3 _og_velocity;
-    bool _circle;
-    bool _collision;
-    bool _bounce;
-    Mesh _mesh;
 
-    std::optional<glm::vec4> colour;
+    bool circle;
+    bool collision;
+    bool bounce;
+    std::optional<Mesh> mesh;
+    std::string texture;
+
+    glm::vec4 colour = glm::vec4(1.0f);
     std::optional<int> health;
 
     bool controllable = false;
     bool launchable = false;
     bool launched = false;
-
+    float rotate = 0.0f;
     GameObject *linked;
 
     bool perishable = false;
@@ -57,17 +62,12 @@ public:
     }
 
     GameObject(glm::vec3 scale, glm::vec3 position,
-               glm::vec3 velocity, bool circle, bool collision,
-               bool bounce, Mesh mesh)
+               glm::vec3 velocity)
         : _scale(scale),
           _position(position),
           _og_position(position),
           _velocity(velocity),
-          _og_velocity(velocity),
-          _circle(circle),
-          _collision(collision),
-          _bounce(bounce),
-          _mesh(std::move(mesh))
+          _og_velocity(velocity)
     {
     }
 };
@@ -82,7 +82,7 @@ static bool check_collision(GameObject &ball, GameObject &brick)
     glm::vec4 ballDimensions = ball.get_dimensions();
     glm::vec4 brickDimensions = brick.get_dimensions();
 
-    if (ball._bounce == false || brick.health == 0)
+    if (ball.bounce == false || brick.health == 0)
         return false;
 
     // Check AABB intersection
@@ -153,7 +153,7 @@ static void check_wall_collision(std::unique_ptr<GameObject> &obj, float deltaTi
     if (dimensions.x + (obj->_velocity.x * deltaTime) <= -1.0f ||
         dimensions.y + (obj->_velocity.x * deltaTime) >= 1.0f)
     {
-        if (obj->_bounce)
+        if (obj->bounce)
         {
             obj->_velocity.x *= -1.0f;
             // reset(obj->_velocity.x > 0.0f);
@@ -168,7 +168,7 @@ static void check_wall_collision(std::unique_ptr<GameObject> &obj, float deltaTi
     if (dimensions.z + (obj->_velocity.y * deltaTime) <= -1.0f ||
         dimensions.w + (obj->_velocity.y * deltaTime) >= 1.0f)
     {
-        if (obj->_bounce)
+        if (obj->bounce)
         {
             reset();
             obj->_velocity.y *= -1.0f;
@@ -180,7 +180,7 @@ static void check_wall_collision(std::unique_ptr<GameObject> &obj, float deltaTi
     }
 }
 
-static void draw_objects(std::vector<std::unique_ptr<GameObject>> *objects, float deltaTime, int shader_program, std::function<void()> reset)
+static void draw_objects(std::vector<std::unique_ptr<GameObject>> *objects, float deltaTime, Shader shader_program, std::function<void()> reset)
 {
     for (auto &object : *objects)
     {
@@ -196,39 +196,37 @@ static void draw_objects(std::vector<std::unique_ptr<GameObject>> *objects, floa
 
         for (auto &object2 : *objects)
         {
-            if (object2->_collision && object != object2)
+            if (object2->collision && object != object2)
             {
                 check_collision(*object, *object2);
             }
         }
 
+        shader_program.use();
         check_wall_collision(object, deltaTime, reset);
 
         object->_position += object->_velocity * deltaTime;
 
-        int scale_location = glGetUniformLocation(shader_program, "scale");
+        int scale_location = glGetUniformLocation(shader_program.get_id(), "scale");
         glUniform3f(scale_location, object->_scale.r,
                     object->_scale.g, object->_scale.b);
 
-        int position = glGetUniformLocation(shader_program, "position");
+        int position = glGetUniformLocation(shader_program.get_id(), "position");
         glUniform3f(position, object->_position.r,
                     object->_position.g, object->_position.b);
 
-        int colour = glGetUniformLocation(shader_program, "colour");
-        if (object.get()->colour.has_value())
-        {
-            glm::vec4 objColour = object->colour.value();
-            glUniform4f(colour, objColour.r, objColour.g, objColour.b, objColour.a);
-        }
-        else
-        {
-            glUniform4f(colour, 1.0f, 1.0f, 1.0f, 1.0f);
-        }
+        int colour = glGetUniformLocation(shader_program.get_id(), "colour");
 
-        int circle_location = glGetUniformLocation(shader_program, "circle");
-        glUniform1i(circle_location, object->_circle);
+        glm::vec4 objColour = object->colour;
+        glUniform4f(colour, objColour.r, objColour.g, objColour.b, objColour.a);
 
-        object->_mesh.draw();
+        int circle_location = glGetUniformLocation(shader_program.get_id(), "circle");
+        glUniform1i(circle_location, object->circle);
+
+        if (object->mesh.has_value())
+        {
+            object->mesh.value().draw();
+        }
     }
 }
 

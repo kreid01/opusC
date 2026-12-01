@@ -26,22 +26,21 @@ public:
         GameObject player = GameObject(
             glm::vec3(0.3f, 0.05f, 1.0f),
             glm::vec3(0.0f, -0.8f, 1.0f),
-            glm::vec3(0.0f, 0.0f, 0.0f),
-            false,
-            true,
-            false,
-            mesh);
+            glm::vec3(0.0f, 0.0f, 0.0f));
 
+        player.collision = true;
         player.controllable = true;
+        player.mesh = mesh;
 
         GameObject ball = GameObject(
             glm::vec3(0.03f, 0.04f, 1.0f),
             glm::vec3(0.0f, -0.7f, 0.0f),
-            glm::vec3(0.5f, 1.f, 0.0f),
-            true,
-            true,
-            true,
-            mesh);
+            glm::vec3(0.5f, 1.f, 0.0f));
+
+        ball.collision = true;
+        ball.bounce = true;
+        ball.circle = true;
+        ball.mesh = mesh;
 
         ball.can_launch();
 
@@ -86,11 +85,10 @@ private:
             GameObject life = GameObject(
                 glm::vec3(0.03f, 0.04f, 1.0f),
                 glm::vec3(-0.95f + offset, 0.95f, 0.0f),
-                glm::vec3(0.0f, 0.0f, 0.0f),
-                true,
-                false,
-                false,
-                mesh);
+                glm::vec3(0.0f, 0.0f, 0.0f));
+
+            life.circle = true;
+            life.mesh = mesh;
 
             life.perishable = true;
             life.perished = false;
@@ -114,11 +112,10 @@ private:
             GameObject brick = GameObject(
                 glm::vec3(0.1f, 0.05f, 1.0f),
                 glm::vec3(-0.95 + offset, 0.85f - layer_offset, 1.0f),
-                glm::vec3(0.0f, 0.0f, 0.0f),
-                false,
-                true,
-                false,
-                mesh);
+                glm::vec3(0.0f, 0.0f, 0.0f));
+
+            brick.collision = true;
+            brick.mesh = mesh;
 
             brick.health = brickLayer.health;
             brick.colour = brickLayer.colour;

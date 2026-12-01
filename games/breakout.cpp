@@ -4,22 +4,16 @@
 #include <string>
 #include <fstream>
 #include <memory>
-#include <utility>
-
-#define GLFW_INCLUDE_NONE
-#include <glad/glad.h>
 
 #include <glm/glm.hpp>
 #include <meshes.h>
 
-#include <imgui.h>
-#include <imgui_impl_opengl3.h>
-
 #include "miniaudio.h"
 #include "object.h"
 #include "breakout.h"
+#include "shader.h"
+#include "resource_manager.h"
 
-extern int shader_program;
 extern ma_engine engine;
 
 void move_object_horizontally(GameObject *object, PlayerController controller)
@@ -84,7 +78,9 @@ void Breakout::reset()
 
 void Breakout::play(float deltaTime, PlayerController controller)
 {
+    Shader shader = ResourceManager::getShader("base");
+
     move_objects(controller);
-    draw_objects(&objects, deltaTime, shader_program, [this]()
+    draw_objects(&objects, deltaTime, shader, [this]()
                  { reset(); });
 }

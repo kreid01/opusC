@@ -15,9 +15,10 @@
 #include "miniaudio.h"
 #include "object.h"
 #include "pong.h"
+#include "shader.h"
+#include "resource_manager.h"
 
 extern ma_engine engine;
-extern int shader_program;
 extern float deltaTime;
 
 void render_score(int player, int score, int posX)
@@ -106,5 +107,7 @@ void Pong::play(float deltaTime, PlayerController controller)
     else
         paddle2->_velocity.y = 0;
 
-    draw_objects(&objects, deltaTime, shader_program, reset_collision);
+    Shader shader = ResourceManager::getShader("base");
+
+    draw_objects(&objects, deltaTime, shader, reset_collision);
 }

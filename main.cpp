@@ -1,7 +1,6 @@
 #include <iostream>
 #include <optional>
 #include <vector>
-#include <string>
 #include <fstream>
 #include <glm/glm.hpp>
 #include <glad/glad.h>
@@ -19,8 +18,8 @@
 #include "shader.h"
 #include "pong.h"
 #include "breakout.h"
-
-unsigned int shader_program = 0;
+#include "resource_manager.h"
+#include "flappy.h"
 
 double timeElapsed = glfwGetTime();
 float deltaTime = 0;
@@ -31,7 +30,8 @@ PlayerController controller;
 enum Game
 {
     GPong,
-    GBreakout
+    GBreakout,
+    Flappy
 };
 
 Game game = Game::GPong;
@@ -124,7 +124,7 @@ void draw_imgui()
     ImGui::NewFrame();
 }
 
-void tick(Pong &pong, Breakout &breakout)
+void tick(Pong &pong, Breakout &breakout, FlappyBird &flappy_bird)
 {
     double currentTime = glfwGetTime();
     deltaTime = currentTime - timeElapsed;
@@ -146,6 +146,10 @@ void tick(Pong &pong, Breakout &breakout)
         {
             breakout.play(deltaTime, controller);
         }
+        else if (game == Game::Flappy)
+        {
+            flappy_bird.play();
+        }
     }
     else
     {
@@ -161,6 +165,13 @@ void tick(Pong &pong, Breakout &breakout)
         if (ImGui::Button("breakout"))
         {
             game = Game::GBreakout;
+            start();
+        }
+        ImGui::SameLine();
+
+        if (ImGui::Button("flappy bird"))
+        {
+            game = Game::Flappy;
             start();
         }
         ImGui::SameLine();
@@ -236,18 +247,16 @@ void vertex_specification()
     _mesh = Mesh{vertices, indices};
 }
 
-int create_graphics_pipeline()
+void create_graphics_pipeline()
 {
-    int vertex_shader = shader_loader::get_shader(GL_VERTEX_SHADER, "../shaders/vert.glsl");
-    int fragment_shader = shader_loader::get_shader(GL_FRAGMENT_SHADER, "../shaders/frag.glsl");
-    shader_program = shader_loader::create_shader_program(vertex_shader, fragment_shader);
-    return shader_program;
+    ResourceManager::loadShader("../shaders/vert.glsl", "../shaders/frag.glsl", "base");
 }
 
 void main_loop()
 {
     Pong pong = Pong(_mesh.value());
     Breakout breakout = Breakout(_mesh.value());
+    FlappyBird flappy = FlappyBird();
     controller = PlayerController();
 
     while (!glfwWindowShouldClose(window))
@@ -257,7 +266,7 @@ void main_loop()
         glfwSwapBuffers(window);
         glfwPollEvents();
 
-        tick(pong, breakout);
+        tick(pong, breakout, flappy);
     }
 }
 

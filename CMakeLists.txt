@@ -31,6 +31,9 @@ add_executable(opusC
     src/audio.cpp
     games/pong.cpp
     games/breakout.cpp
+    games/flappy.cpp
+    resource_manager/resource_manager.cpp
+    renderer/sprite_renderer.cpp
 )
 
 # Header directories
@@ -40,7 +43,11 @@ target_include_directories(opusC PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/json
     ${CMAKE_CURRENT_SOURCE_DIR}/object
     ${CMAKE_CURRENT_SOURCE_DIR}/games
+    ${CMAKE_CURRENT_SOURCE_DIR}/texture
+    ${CMAKE_CURRENT_SOURCE_DIR}/resource_manager
+    ${CMAKE_CURRENT_SOURCE_DIR}/renderer
     ${CMAKE_CURRENT_SOURCE_DIR}/external/miniaudio
+    ${CMAKE_CURRENT_SOURCE_DIR}/external/stb
     ${IMGUI_DIR}
     ${IMGUI_DIR}/backends
 )

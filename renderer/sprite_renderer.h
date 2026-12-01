@@ -1,0 +1,21 @@
+#pragma once
+
+#include <glm/glm.hpp>
+#include "shader.h"
+#include "texture.h"
+#include "object.h"
+
+class SpriteRenderer
+{
+public:
+    SpriteRenderer(Shader &shader);
+    ~SpriteRenderer();
+
+    void DrawSprite(Texture2D &texture, GameObject &object);
+
+private:
+    Shader shader;
+    unsigned int quadVAO;
+
+    void initRenderData();
+};
