@@ -46,7 +46,7 @@ void Breakout::move_objects(PlayerController controller)
         {
             move_object_horizontally(object.get(), controller);
         }
-        else if (object->linked->controllable == true && object->launched == false)
+        else if (object->linked != nullptr && object->linked->controllable == true && object->launched == false)
         {
             move_object_horizontally(object.get(), controller);
         }

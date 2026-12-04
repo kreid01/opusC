@@ -12,9 +12,9 @@ public:
     glm::vec3 _velocity;
     glm::vec3 _og_velocity;
 
-    bool circle;
-    bool collision;
-    bool bounce;
+    bool circle = false;
+    bool collision = false;
+    bool bounce = false;
     std::optional<Mesh> mesh;
     std::string texture;
 
@@ -132,7 +132,7 @@ static bool check_collision(GameObject &ball, GameObject &brick)
     glm::vec4 ballDimensions = ball.get_dimensions();
     glm::vec4 brickDimensions = brick.get_dimensions();
 
-    if (brick.health == 0)
+    if (brick.health == 0 || ball.bounce == false)
         return false;
 
     // Check AABB intersection

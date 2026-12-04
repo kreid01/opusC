@@ -46,6 +46,11 @@ void FlappyBird::play(float deltaTime, PlayerController controller)
 
     for (auto &object : objects)
     {
+        if (object->controllable && object->_position.y > 600.0f)
+        {
+            game_over = true;
+        }
+
         for (auto &object2 : objects)
         {
             if (object->controllable && object2->collision && object != object2)
