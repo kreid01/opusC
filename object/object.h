@@ -1,7 +1,6 @@
 #pragma once
 
 #include <meshes.h>
-#include "miniaudio.h"
 #include "shader.h"
 
 class GameObject
@@ -89,11 +88,6 @@ public:
     {
     }
 };
-
-// void play_boom()
-// {
-//     ma_engine_play_sound(&engine, "assets/boom.mp3", NULL);
-// }
 
 static bool approximate(float val1, float val2, float tolerance)
 {

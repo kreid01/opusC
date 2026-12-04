@@ -45,6 +45,8 @@ target_include_directories(opusC PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/games
     ${CMAKE_CURRENT_SOURCE_DIR}/texture
     ${CMAKE_CURRENT_SOURCE_DIR}/resource_manager
+    ${CMAKE_CURRENT_SOURCE_DIR}/handlers
+    ${CMAKE_CURRENT_SOURCE_DIR}/enums
     ${CMAKE_CURRENT_SOURCE_DIR}/renderer
     ${CMAKE_CURRENT_SOURCE_DIR}/external/miniaudio
     ${CMAKE_CURRENT_SOURCE_DIR}/external/stb

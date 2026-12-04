@@ -20,6 +20,8 @@
 #include "breakout.h"
 #include "resource_manager.h"
 #include "flappy.h"
+#include "enums.h"
+#include "input_handler.h"
 
 double timeElapsed = glfwGetTime();
 float deltaTime = 0;
@@ -27,90 +29,11 @@ float deltaTime = 0;
 ma_engine engine;
 PlayerController controller;
 
-enum Game
-{
-    GPong,
-    GBreakout,
-    Flappy
-};
-
-Game game = Game::GPong;
+Enums::Game game = Enums::Game::Pong;
 
 void framebuffer_size_callback(GLFWwindow *window, int width, int height)
 {
     glViewport(0, 0, width, height);
-}
-
-void processPongInput(GLFWwindow *window)
-{
-}
-
-void processInput(GLFWwindow *window)
-{
-    if (glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS)
-        glfwSetWindowShouldClose(window, true);
-
-    if (!game)
-    {
-        return;
-    }
-
-    if (game == Game::GPong)
-    {
-        if (glfwGetKey(window, GLFW_KEY_W) == GLFW_PRESS)
-        {
-            controller.p1_move(true);
-            return;
-        }
-
-        if (glfwGetKey(window, GLFW_KEY_S) == GLFW_PRESS)
-        {
-            controller.p1_move(false);
-            return;
-        }
-
-        if (glfwGetKey(window, GLFW_KEY_UP) == GLFW_PRESS)
-        {
-            controller.p2_move(true);
-            return;
-        }
-
-        if (glfwGetKey(window, GLFW_KEY_DOWN) == GLFW_PRESS)
-        {
-            controller.p2_move(false);
-            return;
-        }
-    }
-    else if (game == Game::GBreakout)
-    {
-        if (glfwGetKey(window, GLFW_KEY_D) == GLFW_PRESS)
-        {
-            controller.p1_move(true);
-            return;
-        }
-
-        if (glfwGetKey(window, GLFW_KEY_A) == GLFW_PRESS)
-        {
-            controller.p1_move(false);
-            return;
-        }
-
-        if (glfwGetKey(window, GLFW_KEY_W) == GLFW_PRESS)
-        {
-            controller.fire();
-            return;
-        }
-    }
-    else if (game == Game::Flappy)
-    {
-        if (glfwGetKey(window, GLFW_KEY_SPACE) == GLFW_PRESS)
-        {
-            controller.p1_move(true);
-            return;
-        }
-    }
-
-    controller.clear_move();
 }
 
 void clear()
@@ -146,15 +69,15 @@ void tick(Pong &pong, Breakout &breakout, FlappyBird &flappy_bird)
 
     if (started)
     {
-        if (game == Game::GPong)
+        if (game == Enums::Game::Pong)
         {
             pong.play(deltaTime, controller);
         }
-        else if (game == Game::GBreakout)
+        else if (game == Enums::Game::Breakout)
         {
             breakout.play(deltaTime, controller);
         }
-        else if (game == Game::Flappy)
+        else if (game == Enums::Game::Flappy)
         {
             flappy_bird.play(deltaTime, controller);
         }
@@ -164,7 +87,7 @@ void tick(Pong &pong, Breakout &breakout, FlappyBird &flappy_bird)
         ImGui::Begin("Options");
         if (ImGui::Button("pong"))
         {
-            game = Game::GPong;
+            game = Enums::Game::Pong;
             start();
         }
 
@@ -172,14 +95,14 @@ void tick(Pong &pong, Breakout &breakout, FlappyBird &flappy_bird)
 
         if (ImGui::Button("breakout"))
         {
-            game = Game::GBreakout;
+            game = Enums::Game::Breakout;
             start();
         }
         ImGui::SameLine();
 
         if (ImGui::Button("flappy bird"))
         {
-            game = Game::Flappy;
+            game = Enums::Game::Flappy;
             start();
         }
         ImGui::SameLine();
@@ -272,7 +195,7 @@ void main_loop()
 
     while (!glfwWindowShouldClose(window))
     {
-        processInput(window);
+        InputHandler::processInput(window, game, &controller);
 
         glfwSwapBuffers(window);
         glfwPollEvents();
