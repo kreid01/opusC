@@ -28,6 +28,8 @@ public:
     float rotate = 0.0f;
     GameObject *linked;
 
+    bool repeating = false;
+
     bool perishable = false;
     bool perished = false;
 

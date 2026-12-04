@@ -31,35 +31,51 @@ public:
         GameObject bird = GameObject(
             glm::vec3(50.0f, 50.0f, 0.0f),
             glm::vec3(300.0f, 400.0f, 1.0f),
-            glm::vec3(150.0f, 200.0f, 0.0f));
+            glm::vec3(0.0f, 200.0f, 0.0f));
 
         bird.texture = "flap";
         bird.controllable = true;
 
-        GameObject pipe = GameObject(
-            glm::vec3(100.0f, 200.0f, 0.0f),
-            glm::vec3(500.0f, 400.0f, 1.0f),
-            glm::vec3(0.0f, 0.0f, 0.0f));
-
-        GameObject pipe2 = GameObject(
-            glm::vec3(100.0f, 200.0f, 0.0f),
-            glm::vec3(500.0f, 50.0f, 1.0f),
-            glm::vec3(0.0f, 0.0f, 0.0f));
-        pipe2.rotate = 180.0f;
-
-        pipe.texture = "pipe";
-        pipe2.texture = "pipe";
-
         GameObject bg = GameObject(
             glm::vec3(800.0f, 600.0f, 0.0f),
             glm::vec3(0.0f, 0.0f, 1.0f),
-            glm::vec3(0.0f, 0.0f, 0.0f));
+            glm::vec3(-200.0f, 0.0f, 0.0f));
         bg.texture = "bg";
+        bg.repeating = true;
 
         objects.push_back(std::make_unique<GameObject>(bg));
         objects.push_back(std::make_unique<GameObject>(bird));
-        objects.push_back(std::make_unique<GameObject>(pipe));
-        objects.push_back(std::make_unique<GameObject>(pipe2));
+
+        add_pipes(2.0f);
     }
     void play(float deltaTime, PlayerController controller);
+
+private:
+    void add_pipes(float pipe_count)
+    {
+        for (float i = 0.0f; i < pipe_count; i++)
+        {
+            float offset = i * 600.0f;
+            std::cout << std::to_string(offset) << std::endl;
+
+            GameObject pipe = GameObject(
+                glm::vec3(125.0f, 250.0f, 0.0f),
+                glm::vec3(500.0f + offset, 350.0f, 1.0f),
+                glm::vec3(-200.0f, 0.0f, 0.0f));
+            pipe.repeating = true;
+
+            GameObject pipe2 = GameObject(
+                glm::vec3(125.0f, 250.0f, 0.0f),
+                glm::vec3(500.0f + offset, 0.0f, 1.0f),
+                glm::vec3(-200.0f, 0.0f, 0.0f));
+            pipe2.repeating = true;
+            pipe2.rotate = 180.0f;
+
+            pipe.texture = "pipe";
+            pipe2.texture = "pipe";
+
+            objects.push_back(std::make_unique<GameObject>(pipe));
+            objects.push_back(std::make_unique<GameObject>(pipe2));
+        }
+    }
 };
