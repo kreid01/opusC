@@ -10,11 +10,6 @@ void FlappyBird::play(float deltaTime, PlayerController controller)
     {
         Texture2D texture = ResourceManager::getTexture(object->texture.c_str());
 
-        if (object->repeating == true && object->_position.x <= object->_og_position.x - 800.0f)
-        {
-            object->_position = object->_og_position;
-        }
-
         if (controller.p1_forward && object->controllable)
         {
             object->_velocity = glm::vec3(0.0f, -200.0f, 0.0f);
@@ -34,8 +29,26 @@ void FlappyBird::play(float deltaTime, PlayerController controller)
         if (object->repeating == true)
         {
             GameObject repeat(*object);
-            repeat._position.x = object->_position.x + 800.0f;
+            repeat._position.x = object->_position.x + object->repeat_threshold;
             renderer->DrawSprite(texture, repeat);
+        }
+
+        if ((object->repeating == true || object->procedural == true) && object->_position.x <= object->_og_position.x - object->repeat_threshold)
+        {
+            object->_position = object->_og_position;
+
+            if (object->procedural)
+            {
+                object->_position.y = object->_og_position.y + random_number(-100, 100);
+            }
+        }
+
+        if (object->mirrored)
+        {
+            GameObject mirror(*object);
+            mirror._position.y -= 400.0f;
+            mirror.rotate = 180.0f;
+            renderer->DrawSprite(texture, mirror);
         }
     }
 }

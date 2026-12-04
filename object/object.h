@@ -29,6 +29,10 @@ public:
     GameObject *linked;
 
     bool repeating = false;
+    bool procedural = false;
+    float repeat_threshold;
+
+    bool mirrored = false;
 
     bool perishable = false;
     bool perished = false;
