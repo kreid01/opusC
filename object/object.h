@@ -27,15 +27,27 @@ public:
     bool launched = false;
     float rotate = 0.0f;
     GameObject *linked;
+    bool passed = false;
 
     bool repeating = false;
     bool procedural = false;
+
+    glm::vec3 offset;
     float repeat_threshold;
 
     bool mirrored = false;
 
     bool perishable = false;
     bool perished = false;
+
+    glm::vec4 get_sprite_dimensions()
+    {
+        return glm::vec4(
+            _position.x,
+            _position.x + _scale.x,
+            _position.y,
+            _position.y + _scale.y);
+    }
 
     glm::vec4 get_dimensions()
     {
@@ -83,12 +95,50 @@ public:
 //     ma_engine_play_sound(&engine, "assets/boom.mp3", NULL);
 // }
 
+static bool approximate(float val1, float val2, float tolerance)
+{
+    return std::abs(val2 - val1) <= tolerance;
+}
+
+static bool pass_through(GameObject &bird, GameObject &pipe)
+{
+    if (pipe.passed)
+        return false;
+
+    float birdRight = bird.get_sprite_dimensions().y;
+    float pipeRight = pipe.get_sprite_dimensions().y;
+
+    if (birdRight >= pipeRight)
+    {
+        pipe.passed = true;
+        return true;
+    }
+
+    return false;
+}
+
+static bool collision(GameObject &obj1, GameObject &obj2)
+{
+    glm::vec4 dim_1 = obj1.get_sprite_dimensions();
+    glm::vec4 dim_2 = obj2.get_sprite_dimensions();
+
+    float tolerance = 0.0f;
+
+    bool collision =
+        dim_1.y - tolerance >= dim_2.x &&
+        dim_1.x + tolerance <= dim_2.y &&
+        dim_1.w - tolerance >= dim_2.z &&
+        dim_1.z + tolerance <= dim_2.w;
+
+    return collision;
+}
+
 static bool check_collision(GameObject &ball, GameObject &brick)
 {
     glm::vec4 ballDimensions = ball.get_dimensions();
     glm::vec4 brickDimensions = brick.get_dimensions();
 
-    if (ball.bounce == false || brick.health == 0)
+    if (brick.health == 0)
         return false;
 
     // Check AABB intersection
@@ -113,7 +163,7 @@ static bool check_collision(GameObject &ball, GameObject &brick)
         ball.increment_hit_count();
     }
 
-    if (brick.controllable)
+    if (brick.controllable && ball.bounce)
     {
         float offset = ball._position.x - brick._position.x;
         float halfWidth = (brickDimensions.y - brickDimensions.x) / 2.0f;
@@ -132,21 +182,24 @@ static bool check_collision(GameObject &ball, GameObject &brick)
         return true;
     }
 
-    if (overlapX < overlapY)
+    if (ball.bounce)
     {
-        ball._velocity.x *= -1.0f;
+        if (overlapX < overlapY)
+        {
+            ball._velocity.x *= -1.0f;
 
-        // Push ball out horizontally
-        float direction = ball._position.x < brick._position.x ? -1.0f : 1.0f;
-        ball._position.x += direction * overlapX;
-    }
-    else
-    {
-        ball._velocity.y *= -1.0f;
+            // Push ball out horizontally
+            float direction = ball._position.x < brick._position.x ? -1.0f : 1.0f;
+            ball._position.x += direction * overlapX;
+        }
+        else
+        {
+            ball._velocity.y *= -1.0f;
 
-        // Push ball out vertically
-        float direction = ball._position.y < brick._position.y ? -1.0f : 1.0f;
-        ball._position.y += direction * overlapY;
+            // Push ball out vertically
+            float direction = ball._position.y < brick._position.y ? -1.0f : 1.0f;
+            ball._position.y += direction * overlapY;
+        }
     }
 
     return true;
@@ -183,6 +236,16 @@ static void check_wall_collision(std::unique_ptr<GameObject> &obj, float deltaTi
         {
             obj->_velocity.y = 0.0f;
         }
+    }
+}
+
+static void reset_objects(std::vector<std::unique_ptr<GameObject>> *objects)
+{
+    for (auto &object : *objects)
+    {
+        object->_position = object->_og_position + object->offset;
+        object->_velocity = object->_og_velocity;
+        object->perished = false;
     }
 }
 

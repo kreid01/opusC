@@ -12,6 +12,8 @@ class FlappyBird
 public:
     std::vector<std::unique_ptr<GameObject>> objects;
     std::optional<float> time_of_jump;
+    int score = 0;
+    bool game_over = false;
 
     FlappyBird()
     {
@@ -36,6 +38,7 @@ public:
 
         bird.texture = "flap";
         bird.controllable = true;
+        bird.collision = true;
 
         GameObject bg = GameObject(
             glm::vec3(800.0f, 600.0f, 0.0f),
@@ -55,6 +58,7 @@ public:
     void play(float deltaTime, PlayerController controller);
 
 private:
+    void reset();
     void add_pipes(float offset)
     {
         GameObject pipe = GameObject(
@@ -67,6 +71,8 @@ private:
         pipe.procedural = true;
         pipe.repeat_threshold = 1200.0f;
         pipe._position.x += offset;
+        pipe.offset = glm::vec3(offset, 0.0f, 0.0f);
+        pipe.collision = true;
         objects.push_back(std::make_unique<GameObject>(pipe));
     }
 
