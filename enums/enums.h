@@ -7,6 +7,7 @@ namespace Enums
         Pong,
         Breakout,
         Flappy,
-        Platform
+        Platform,
+        Sandbox,
     };
 }

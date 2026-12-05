@@ -1,33 +1,52 @@
+#pragma once
+
 #include <iostream>
 #include <glad/glad.h>
 #include <optional>
 #include <vector>
-#include <fstream>
-
-#pragma once
 
 class Mesh
 {
 public:
-    unsigned int VAO = 0, VBO = 0, EBO = 0;
-    GLsizei indexCount = 0;
-    bool indexed = false;
+    unsigned int VAO = 0;
+    unsigned int VBO = 0;
+    unsigned int EBO = 0;
+    unsigned int colorVBO = 0;
 
-    Mesh(const std::vector<float> &vertices,
-         const std::optional<std::vector<unsigned int>> &indices)
+    GLsizei vertexCount = 0;
+    GLsizei indexCount = 0;
+
+    bool indexed = false;
+    bool hasColours = false;
+
+    Mesh(
+        const std::vector<float> &vertices,
+        const std::optional<std::vector<unsigned int>> &indices = std::nullopt,
+        const std::optional<std::vector<float>> &colours = std::nullopt)
     {
+        vertexCount = static_cast<GLsizei>(vertices.size() / 3);
+
         glGenVertexArrays(1, &VAO);
         glGenBuffers(1, &VBO);
 
         glBindVertexArray(VAO);
 
+        // Vertex buffer
         glBindBuffer(GL_ARRAY_BUFFER, VBO);
+
         glBufferData(
             GL_ARRAY_BUFFER,
             vertices.size() * sizeof(float),
             vertices.data(),
             GL_STATIC_DRAW);
 
+        glVertexAttribPointer(
+            0, 3, GL_FLOAT, GL_FALSE,
+            3 * sizeof(float), nullptr);
+
+        glEnableVertexAttribArray(0);
+
+        // Index buffer
         if (indices.has_value())
         {
             indexed = true;
@@ -43,18 +62,50 @@ public:
                 GL_STATIC_DRAW);
         }
 
-        glVertexAttribPointer(
-            0, 3, GL_FLOAT, GL_FALSE,
-            3 * sizeof(float), nullptr);
+        // Colour buffer
+        if (colours.has_value())
+        {
+            hasColours = true;
 
-        glEnableVertexAttribArray(0);
+            glGenBuffers(1, &colorVBO);
+            glBindBuffer(GL_ARRAY_BUFFER, colorVBO);
+
+            glBufferData(
+                GL_ARRAY_BUFFER,
+                colours->size() * sizeof(float),
+                colours->data(),
+                GL_STATIC_DRAW);
+
+            glVertexAttribPointer(
+                1, 3, GL_FLOAT, GL_FALSE,
+                3 * sizeof(float), nullptr);
+
+            glEnableVertexAttribArray(1);
+        }
+
         glBindVertexArray(0);
     }
 
     void draw()
     {
         glBindVertexArray(VAO);
-        glDrawElements(GL_TRIANGLES, indexCount, GL_UNSIGNED_INT, nullptr);
+
+        if (indexed)
+        {
+            glDrawElements(
+                GL_TRIANGLES,
+                indexCount,
+                GL_UNSIGNED_INT,
+                nullptr);
+        }
+        else
+        {
+            glDrawArrays(
+                GL_TRIANGLES,
+                0,
+                vertexCount);
+        }
+
         glBindVertexArray(0);
     }
 };

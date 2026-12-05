@@ -33,6 +33,7 @@ add_executable(opusC
     games/breakout.cpp
     games/flappy.cpp
     games/platform.cpp
+    games/sandbox.cpp
     resource_manager/resource_manager.cpp
     renderer/sprite_renderer.cpp
 )
