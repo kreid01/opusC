@@ -12,5 +12,5 @@ public:
     float mouseSpeed = 0.02f;
     bool mouseInitialized = false;
 
-    void show(Mesh mesh, float deltaTime);
+    void show(float deltaTime);
 };

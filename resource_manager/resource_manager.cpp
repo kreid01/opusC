@@ -3,12 +3,14 @@
 
 #include "resource_manager.h"
 #include "shader.h"
+#include "meshes.h"
 
 #include <iostream>
 #include <stdexcept>
 
 std::map<std::string, Texture2D> ResourceManager::Textures;
 std::map<std::string, Shader> ResourceManager::Shaders;
+std::map<std::string, Mesh> ResourceManager::Meshes;
 
 Shader &ResourceManager::loadShader(
     const char *vertexPath,
@@ -77,6 +79,17 @@ Texture2D &ResourceManager::loadTexture(
     Textures[name] = texture;
 
     return Textures[name];
+}
+
+Mesh &ResourceManager::loadMesh(Mesh mesh, const char *name)
+{
+    auto entry = Meshes.insert_or_assign(name, mesh).first;
+    return entry->second;
+}
+
+Mesh &ResourceManager::getMesh(const char *name)
+{
+    return Meshes.at(name);
 }
 
 Texture2D &ResourceManager::getTexture(const char *name)

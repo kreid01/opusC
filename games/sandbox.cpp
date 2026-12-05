@@ -14,13 +14,14 @@ void scroll_callback(GLFWwindow *window, double xoffset, double yoffset)
     mouseWheel += static_cast<float>(yoffset);
 }
 
-void Sandbox::show(Mesh mesh, float deltaTime)
+void Sandbox::show(float deltaTime)
 {
     glDisable(GL_CULL_FACE);
     glEnable(GL_DEPTH_TEST);
 
     glfwSetScrollCallback(window, scroll_callback);
 
+    Mesh mesh = ResourceManager::getMesh("space");
     Shader shader = ResourceManager::getShader("cube");
     shader.use();
 
@@ -52,19 +53,19 @@ void Sandbox::show(Mesh mesh, float deltaTime)
         0,
         cos(horizontalAngle - 3.14f / 2.0f));
 
-    if (glfwGetKey(window, GLFW_KEY_UP) == GLFW_PRESS)
+    if (glfwGetKey(window, GLFW_KEY_W) == GLFW_PRESS)
     {
         position += direction * deltaTime * speed;
     }
-    if (glfwGetKey(window, GLFW_KEY_DOWN) == GLFW_PRESS)
+    if (glfwGetKey(window, GLFW_KEY_S) == GLFW_PRESS)
     {
         position -= direction * deltaTime * speed;
     }
-    if (glfwGetKey(window, GLFW_KEY_RIGHT) == GLFW_PRESS)
+    if (glfwGetKey(window, GLFW_KEY_A) == GLFW_PRESS)
     {
         position += right * deltaTime * speed;
     }
-    if (glfwGetKey(window, GLFW_KEY_LEFT) == GLFW_PRESS)
+    if (glfwGetKey(window, GLFW_KEY_D) == GLFW_PRESS)
     {
         position -= right * deltaTime * speed;
     }

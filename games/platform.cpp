@@ -31,6 +31,12 @@ void Platformer::play(float deltaTime, PlayerController controller)
 
         for (auto &object2 : objects)
         {
+            if (!collision(*object, *object2) && object->ground_plane != 400.0f)
+            {
+                object->ground_plane = 400.0f;
+                object->falling = true;
+            }
+
             if (object->controllable && object2->collision && object != object2)
             {
                 check_ground_collision(*object, *object2);

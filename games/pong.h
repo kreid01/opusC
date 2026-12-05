@@ -1,10 +1,16 @@
+#pragma once
+
+#include "resource_manager.h"
+
 class Pong
 {
 public:
     std::vector<std::unique_ptr<GameObject>> objects;
 
-    Pong(Mesh mesh)
+    Pong()
     {
+        Mesh mesh = ResourceManager::getMesh("square");
+
         GameObject paddle = GameObject(
             glm::vec3(0.05f, 0.3f, 1.0f),
             glm::vec3(-0.8f, 0.0f, 1.0f),

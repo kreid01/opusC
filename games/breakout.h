@@ -1,3 +1,6 @@
+#pragma once
+
+#include "resource_manager.h"
 #include <ranges>
 
 #include "json.h"
@@ -21,8 +24,10 @@ public:
     void play(float deltaTime, PlayerController controller);
     void reset();
 
-    Breakout(Mesh mesh)
+    Breakout()
     {
+        Mesh mesh = ResourceManager::getMesh("square");
+
         GameObject player = GameObject(
             glm::vec3(0.3f, 0.05f, 1.0f),
             glm::vec3(0.0f, -0.8f, 1.0f),
