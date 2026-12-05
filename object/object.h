@@ -17,6 +17,7 @@ public:
     bool bounce = false;
     std::optional<Mesh> mesh;
     std::string texture;
+    std::string name;
 
     glm::vec4 colour = glm::vec4(1.0f);
     std::optional<int> health;
@@ -25,11 +26,13 @@ public:
     bool launchable = false;
     bool launched = false;
     float rotate = 0.0f;
-    GameObject *linked;
+    GameObject *linked = nullptr;
     bool passed = false;
 
     bool repeating = false;
     bool procedural = false;
+
+    bool gravity = false;
 
     glm::vec3 offset;
     float repeat_threshold;

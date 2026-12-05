@@ -32,6 +32,7 @@ add_executable(opusC
     games/pong.cpp
     games/breakout.cpp
     games/flappy.cpp
+    games/platform.cpp
     resource_manager/resource_manager.cpp
     renderer/sprite_renderer.cpp
 )
@@ -62,6 +63,11 @@ target_sources(opusC PRIVATE
     ${IMGUI_DIR}/imgui_widgets.cpp
     ${IMGUI_DIR}/backends/imgui_impl_glfw.cpp
     ${IMGUI_DIR}/backends/imgui_impl_opengl3.cpp
+
+)
+
+target_sources(opusC PRIVATE
+    external/imgui/misc/cpp/imgui_stdlib.cpp
 )
 
 # Assets

@@ -6,6 +6,7 @@ namespace Enums
     {
         Pong,
         Breakout,
-        Flappy
+        Flappy,
+        Platform
     };
 }

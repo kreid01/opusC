@@ -37,23 +37,30 @@ public:
                 return;
             }
         }
-        else if (game == Enums::Game::Breakout)
+        else if (game == Enums::Game::Breakout || game == Enums::Game::Platform)
         {
+            bool pressed = false;
+
             if (glfwGetKey(window, GLFW_KEY_D) == GLFW_PRESS)
             {
                 controller->p1_move(true);
-                return;
+                pressed = true;
             }
 
             if (glfwGetKey(window, GLFW_KEY_A) == GLFW_PRESS)
             {
                 controller->p1_move(false);
-                return;
+                pressed = true;
             }
 
             if (glfwGetKey(window, GLFW_KEY_W) == GLFW_PRESS)
             {
                 controller->fire();
+                pressed = true;
+            }
+
+            if (pressed)
+            {
                 return;
             }
         }

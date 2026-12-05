@@ -12,6 +12,7 @@
 #include <imgui.h>
 #include <imgui_impl_glfw.h>
 #include <imgui_impl_opengl3.h>
+#include "misc/cpp/imgui_stdlib.h"
 
 #include "miniaudio.h"
 #include "object.h"
@@ -22,6 +23,7 @@
 #include "flappy.h"
 #include "enums.h"
 #include "input_handler.h"
+#include "platform.h"
 
 double timeElapsed = glfwGetTime();
 float deltaTime = 0;
@@ -29,7 +31,12 @@ float deltaTime = 0;
 ma_engine engine;
 PlayerController controller;
 
+SpriteRenderer *renderer = nullptr;
+
 Enums::Game game = Enums::Game::Pong;
+std::vector<std::unique_ptr<GameObject>> *curr_objects = nullptr;
+
+GLFWwindow *window;
 
 void framebuffer_size_callback(GLFWwindow *window, int width, int height)
 {
@@ -55,7 +62,163 @@ void draw_imgui()
     ImGui::NewFrame();
 }
 
-void tick(Pong &pong, Breakout &breakout, FlappyBird &flappy_bird)
+GLuint gameFBO = 0, gameTexture = 0;
+int fboWidth = 0, fboHeight = 0;
+
+void update_game_fbo(int width, int height)
+{
+    if (width <= 0 || height <= 0)
+        return;
+    if (width == fboWidth && height == fboHeight && gameFBO != 0)
+        return;
+
+    fboWidth = width;
+    fboHeight = height;
+
+    if (gameFBO == 0)
+        glGenFramebuffers(1, &gameFBO);
+    glBindFramebuffer(GL_FRAMEBUFFER, gameFBO);
+
+    if (gameTexture == 0)
+        glGenTextures(1, &gameTexture);
+    glBindTexture(GL_TEXTURE_2D, gameTexture);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, width, height, 0, GL_RGB, GL_UNSIGNED_BYTE, NULL);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, gameTexture, 0);
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+}
+
+void editor_ui(Pong &pong, Breakout &breakout, FlappyBird &flappy_bird, Platformer &platform)
+{
+    const ImGuiViewport *viewport = ImGui::GetMainViewport();
+    ImGui::SetNextWindowPos(viewport->WorkPos);
+    ImGui::SetNextWindowSize(viewport->WorkSize);
+
+    ImGuiWindowFlags window_flags = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
+                                    ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse |
+                                    ImGuiWindowFlags_NoBringToFrontOnFocus;
+
+    ImGui::Begin("AppWindow", nullptr, window_flags);
+
+    ImGui::BeginChild("SidePanel", ImVec2(300.0f, 0.0f), true);
+    if (ImGui::CollapsingHeader("Games"))
+    {
+        if (ImGui::Button("Pong", ImVec2(-1, 0)))
+        {
+            game = Enums::Game::Pong;
+            curr_objects = &pong.objects;
+            start();
+        }
+        if (ImGui::Button("Breakout", ImVec2(-1, 0)))
+        {
+            game = Enums::Game::Breakout;
+            curr_objects = &breakout.objects;
+            start();
+        }
+        if (ImGui::Button("Flappy Bird", ImVec2(-1, 0)))
+        {
+            game = Enums::Game::Flappy;
+            curr_objects = &flappy_bird.objects;
+            start();
+        }
+        if (ImGui::Button("Platformer", ImVec2(-1, 0)))
+        {
+            game = Enums::Game::Platform;
+            curr_objects = &platform.objects;
+            start();
+        }
+    }
+
+    if (ImGui::CollapsingHeader("Game Objects"))
+    {
+        if (curr_objects != nullptr)
+        {
+            for (int i = 0; i < curr_objects->size(); i++)
+            {
+                auto &object = (*curr_objects)[i];
+                ImGui::PushID(i);
+
+                std::string name = object->name.empty()
+                                       ? "Object " + std::to_string(i)
+                                       : object->name;
+
+                if (ImGui::TreeNode("##Object", "%s", name.c_str()))
+                {
+                    ImGui::InputText("Name", &object->name);
+
+                    ImGui::InputFloat3("Scale", &object->_scale.x);
+                    ImGui::InputFloat3("Position", &object->_position.x);
+                    ImGui::InputFloat3("Velocity", &object->_velocity.x);
+
+                    Texture2D texture = ResourceManager::getTexture(object->texture.c_str());
+
+                    ImGui::Image(
+                        (ImTextureID)(intptr_t)texture.ID,
+                        ImVec2(128, 128));
+                    ImGui::TreePop();
+                }
+
+                ImGui::PopID();
+            }
+        }
+
+        if (curr_objects != nullptr)
+        {
+            if (ImGui::Button("+", ImVec2(-1, 0)))
+            {
+                GameObject new_object = GameObject(
+                    glm::vec3(0.0f),
+                    glm::vec3(0.0f),
+                    glm::vec3(0.0f));
+                new_object.texture = "player";
+
+                curr_objects->push_back(std::make_unique<GameObject>(new_object));
+            }
+        }
+    }
+
+    ImGui::EndChild();
+
+    ImGui::SameLine();
+
+    ImGui::BeginChild("MainContent", ImVec2(0.0f, 0.0f), true);
+    ImVec2 avail = ImGui::GetContentRegionAvail();
+    float scale = ImGui::GetIO().DisplayFramebufferScale.x; // Important for Mac Retina!
+    int texW = (int)(avail.x * scale);
+    int texH = (int)(avail.y * scale);
+
+    if (started && texW > 0 && texH > 0)
+    {
+        update_game_fbo(texW, texH);
+
+        glBindFramebuffer(GL_FRAMEBUFFER, gameFBO);
+        glViewport(0, 0, texW, texH);
+        clear();
+
+        if (game == Enums::Game::Pong)
+            pong.play(deltaTime, controller);
+        else if (game == Enums::Game::Breakout)
+            breakout.play(deltaTime, controller);
+        else if (game == Enums::Game::Flappy)
+            flappy_bird.play(deltaTime, controller);
+        else if (game == Enums::Game::Platform)
+            platform.play(deltaTime, controller);
+
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        int fbW, fbH;
+        glfwGetFramebufferSize(window, &fbW, &fbH);
+        glViewport(0, 0, fbW, fbH);
+
+        ImGui::Image((ImTextureID)(intptr_t)gameTexture, avail, ImVec2(0, 1), ImVec2(1, 0));
+    }
+
+    ImGui::EndChild();
+    ImGui::End();
+}
+
+void tick(Pong &pong, Breakout &breakout, FlappyBird &flappy_bird, Platformer &platform)
 {
     double currentTime = glfwGetTime();
     deltaTime = currentTime - timeElapsed;
@@ -66,55 +229,13 @@ void tick(Pong &pong, Breakout &breakout, FlappyBird &flappy_bird)
 
     clear();
     draw_imgui();
-
-    if (started)
-    {
-        if (game == Enums::Game::Pong)
-        {
-            pong.play(deltaTime, controller);
-        }
-        else if (game == Enums::Game::Breakout)
-        {
-            breakout.play(deltaTime, controller);
-        }
-        else if (game == Enums::Game::Flappy)
-        {
-            flappy_bird.play(deltaTime, controller);
-        }
-    }
-    else
-    {
-        ImGui::Begin("Options");
-        if (ImGui::Button("pong"))
-        {
-            game = Enums::Game::Pong;
-            start();
-        }
-
-        ImGui::SameLine();
-
-        if (ImGui::Button("breakout"))
-        {
-            game = Enums::Game::Breakout;
-            start();
-        }
-        ImGui::SameLine();
-
-        if (ImGui::Button("flappy bird"))
-        {
-            game = Enums::Game::Flappy;
-            start();
-        }
-        ImGui::SameLine();
-
-        ImGui::End();
-    }
+    editor_ui(pong, breakout, flappy_bird, platform);
 
     ImGui::Render();
     ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
-}
 
-GLFWwindow *window;
+    glfwSwapBuffers(window);
+}
 
 void ui()
 {
@@ -132,7 +253,7 @@ void init_program()
     glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
     glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
 
-    window = glfwCreateWindow(800, 600, "OpusC", NULL, NULL);
+    window = glfwCreateWindow(2560, 1600, "OpusC", NULL, NULL);
     if (window == NULL)
     {
         std::cout << "Failed to create GLFW window" << std::endl;
@@ -191,16 +312,14 @@ void main_loop()
     Pong pong = Pong(_mesh.value());
     Breakout breakout = Breakout(_mesh.value());
     FlappyBird flappy = FlappyBird();
+    Platformer platformer = Platformer();
     controller = PlayerController();
 
     while (!glfwWindowShouldClose(window))
     {
         InputHandler::processInput(window, game, &controller);
-
-        glfwSwapBuffers(window);
         glfwPollEvents();
-
-        tick(pong, breakout, flappy);
+        tick(pong, breakout, flappy, platformer);
     }
 }
 
