@@ -36,6 +36,7 @@ public:
 
     bool jumped = false;
     bool falling = true;
+    float ground_plane;
 
     bool repeating = false;
     bool procedural = false;
@@ -136,6 +137,38 @@ static bool collision(GameObject &obj1, GameObject &obj2)
         dim_1.z + tolerance <= dim_2.w;
 
     return collision;
+}
+
+static void check_ground_collision(GameObject &object, GameObject &object2)
+{
+    if (collision(object, object2))
+    {
+        glm::vec4 dim_1 = object.get_sprite_dimensions();
+        glm::vec4 dim_2 = object2.get_sprite_dimensions();
+
+        float overlapX = std::min(dim_1.y, dim_2.y) -
+                         std::max(dim_1.x, dim_2.x);
+
+        float overlapY = std::min(dim_1.w, dim_2.w) -
+                         std::max(dim_1.z, dim_2.z);
+
+        if (overlapX < overlapY)
+        {
+            if (object._position.x > object2._position.x)
+            {
+                object._position.x = object._position.x + overlapX;
+            }
+            else
+            {
+                object._position.x = object._position.x - overlapX;
+            }
+        }
+        else
+        {
+            object._position.y = object._position.y - overlapY;
+            object.ground_plane = object._position.y;
+        }
+    }
 }
 
 static bool check_collision(GameObject &ball, GameObject &brick)

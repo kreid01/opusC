@@ -43,6 +43,7 @@ public:
         player.controllable = true;
         player.collision = true;
         player.name = "Player";
+        player.ground_plane = 400.0f;
 
         GameObject enemy = GameObject(
             glm::vec3(200.0f, 200.0f, 0.0f),
@@ -51,7 +52,6 @@ public:
 
         enemy.texture = "enemy";
         enemy.name = "Enemy";
-        enemy.collision = true;
         enemy.flipped = true;
 
         enemy.pacing = true;
@@ -79,11 +79,12 @@ public:
         plat_3.name = "Plat 3";
 
         GameObject jump = GameObject(
-            glm::vec3(150.0f, 200.0f, 0.0f),
-            glm::vec3(200.0f, 0.0f, 1.0f),
+            glm::vec3(50.0f, 80.0f, 0.0f),
+            glm::vec3(300.0f, 400.0f, 1.0f),
             glm::vec3(0.0f, 0.0f, 0.0f));
         jump.texture = "jump";
         jump.name = "Jump Plat";
+        jump.collision = true;
 
         // objects.push_back(std::make_unique<GameObject>(bg));
         objects.push_back(std::make_unique<GameObject>(plat));
