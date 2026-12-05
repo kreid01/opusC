@@ -1,3 +1,4 @@
+
 #include "sprite_renderer.h"
 #include "resource_manager.h"
 #include "platform.h"
@@ -5,36 +6,61 @@
 
 extern SpriteRenderer *renderer;
 
+void pacing(GameObject &object)
+{
+    if (object._position.x >= object._og_position.x + object.pacing_perimeter ||
+        object._position.x <= object._og_position.x - object.pacing_perimeter)
+    {
+        object.flipped = !object.flipped;
+        object._velocity.x *= -1;
+    }
+}
+
 void Platformer::play(float deltaTime, PlayerController controller)
 {
     for (auto &object : objects)
     {
         Texture2D texture = ResourceManager::getTexture(object->texture.c_str());
 
-        if (object->gravity && object->_position.y < 500.0f)
-        {
-            object->_velocity.y = 200.f;
-        }
-        else
-        {
-            object->_velocity.y = 0.0f;
-        }
-
         if (object->controllable)
         {
-            if (controller.launched)
+            if (controller.launched && !object->jumped)
             {
-                object->_velocity.y = -200.f;
+                object->jumped = true;
+                object->falling = false;
                 time_of_jump = glfwGetTime();
+            }
+
+            if (object->jumped && !object->falling)
+            {
+                if (controller.launched &&
+                    time_of_jump.has_value() &&
+                    glfwGetTime() - time_of_jump.value() < 0.3f)
+                {
+                    object->_velocity.y = -300.0f;
+                }
+                else
+                {
+                    object->falling = true;
+                    object->_velocity.y = 200.0f;
+                    time_of_jump.reset();
+                }
+            }
+
+            if (object->falling)
+            {
+                object->_velocity.y = 200.0f;
             }
 
             if (controller.p1_forward)
             {
                 object->_velocity.x = 150.0f;
+                object->flipped = true;
             }
             else if (controller.p1_backward)
             {
                 object->_velocity.x = -150.0f;
+                object->flipped = false;
             }
             else
             {
@@ -42,13 +68,21 @@ void Platformer::play(float deltaTime, PlayerController controller)
             }
         }
 
-        if (time_of_jump.has_value() && glfwGetTime() - time_of_jump.value() > 0.3f && object->controllable)
+        if (object->pacing)
         {
-            object->_velocity = object->_og_velocity;
-            time_of_jump.reset();
+            pacing(*object);
         }
 
         object->_position += object->_velocity * deltaTime;
+
+        if (object->gravity && object->_position.y >= 400.0f)
+        {
+            object->_position.y = 400.0f;
+            object->_velocity.y = 0.0f;
+
+            object->jumped = false;
+            object->falling = false;
+        }
 
         renderer->DrawSprite(texture, *object);
     }

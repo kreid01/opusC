@@ -7,7 +7,7 @@ extern SpriteRenderer *renderer;
 
 void render_score(int score)
 {
-    ImGui::SetNextWindowPos(ImVec2(250, 10));
+    ImGui::SetNextWindowPos(ImVec2(350, 10));
     ImGui::SetNextWindowSize(ImVec2(200, 60));
 
     ImGui::Begin("Score",

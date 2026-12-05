@@ -49,6 +49,11 @@ public:
             value.y,
             value.z);
     }
+
+    void setBool(const std::string &name, bool val)
+    {
+        glUniform1i(glGetUniformLocation(_id, name.c_str()), (int)val);
+    }
 };
 
 class shader_loader

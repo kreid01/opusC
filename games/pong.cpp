@@ -87,8 +87,8 @@ void Pong::play(float deltaTime, PlayerController controller)
     }
     ImGui::End();
 
-    render_score(1, p1_score, 600);
-    render_score(2, p2_score, 850);
+    render_score(1, p1_score, 650);
+    render_score(2, p2_score, 900);
 
     std::unique_ptr<GameObject> &paddle = objects.at(1);
     std::unique_ptr<GameObject> &paddle2 = objects.at(2);

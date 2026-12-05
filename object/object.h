@@ -19,6 +19,11 @@ public:
     std::string texture;
     std::string name;
 
+    bool pacing = false;
+    float pacing_perimeter;
+
+    bool flipped = false;
+
     glm::vec4 colour = glm::vec4(1.0f);
     std::optional<int> health;
 
@@ -28,6 +33,9 @@ public:
     float rotate = 0.0f;
     GameObject *linked = nullptr;
     bool passed = false;
+
+    bool jumped = false;
+    bool falling = true;
 
     bool repeating = false;
     bool procedural = false;
@@ -318,6 +326,10 @@ public:
     void clear_move()
     {
         p1_forward = false, p2_forward = false, p1_backward = false, p2_backward = false;
+        launched = false;
+    }
+    void fall()
+    {
         launched = false;
     }
     void fire()

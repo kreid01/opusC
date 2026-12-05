@@ -58,6 +58,10 @@ public:
                 controller->fire();
                 pressed = true;
             }
+            else
+            {
+                controller->fall();
+            }
 
             if (pressed)
             {

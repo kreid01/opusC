@@ -49,6 +49,7 @@ void SpriteRenderer::DrawSprite(Texture2D &texture, GameObject &object)
     model = glm::scale(model, object._scale);
 
     this->shader.setMatrix4("model", model);
+    this->shader.setBool("flipX", object.flipped);
     this->shader.setVector3f("spriteColor", object.colour);
 
     glActiveTexture(GL_TEXTURE0);
