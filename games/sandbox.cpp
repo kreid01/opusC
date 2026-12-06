@@ -83,7 +83,13 @@ void Sandbox::show(float deltaTime)
     const glm::mat4 projection = glm::perspective(glm::radians(FoV), aspect, 0.1f, 100.0f);
     const glm::mat4 view = glm::lookAt(position, position + direction, up);
 
+    glm::vec3 lightPosition(4.0f, 4.0f, 4.0f);
+    shader.setVector3f("LightPositionWorldSpace", lightPosition);
+
     shader.setMatrix4("MVP", projection * view * model);
+    shader.setMatrix4("Model", model);
+    shader.setMatrix4("View", view);
+
     mesh.draw();
     glDisable(GL_DEPTH_TEST);
     glEnable(GL_CULL_FACE);

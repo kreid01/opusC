@@ -112,6 +112,7 @@ public:
     unsigned int EBO = 0;
     unsigned int colorVBO = 0;
     unsigned int uvVBO = 0;
+    unsigned int normalVBO = 0;
 
     GLsizei vertexCount = 0;
     GLsizei indexCount = 0;
@@ -119,12 +120,14 @@ public:
     bool indexed = false;
     bool hasColours = false;
     bool hasUVs = false;
+    bool hasNormals = false;
 
     Mesh(
         const std::vector<float> &vertices,
         const std::optional<std::vector<unsigned int>> &indices = std::nullopt,
         const std::optional<std::vector<float>> &colours = std::nullopt,
-        const std::optional<std::vector<glm::vec2>> &uvs = std::nullopt)
+        const std::optional<std::vector<glm::vec2>> &uvs = std::nullopt,
+        const std::optional<std::vector<glm::vec3>> &normals = std::nullopt)
     {
         vertexCount = static_cast<GLsizei>(vertices.size() / 3);
 
@@ -199,8 +202,28 @@ public:
                 GL_STATIC_DRAW);
 
             glVertexAttribPointer(
-                2, 2, GL_FLOAT, GL_FALSE,
+                3, 2, GL_FLOAT, GL_FALSE,
                 sizeof(glm::vec2), nullptr);
+
+            glEnableVertexAttribArray(3);
+        }
+
+        // Normal buffer: three floats per vertex, matching aNormal at location 2.
+        if (normals.has_value())
+        {
+            hasNormals = true;
+
+            glGenBuffers(1, &normalVBO);
+            glBindBuffer(GL_ARRAY_BUFFER, normalVBO);
+            glBufferData(
+                GL_ARRAY_BUFFER,
+                normals->size() * sizeof(glm::vec3),
+                normals->data(),
+                GL_STATIC_DRAW);
+
+            glVertexAttribPointer(
+                2, 3, GL_FLOAT, GL_FALSE,
+                sizeof(glm::vec3), nullptr);
 
             glEnableVertexAttribArray(2);
         }
@@ -310,7 +333,18 @@ inline Mesh get_cube()
         0.820f, 0.883f, 0.371f,
         0.982f, 0.099f, 0.879f};
 
-    return Mesh{cube_buffer, std::nullopt, cube_colour_buffer};
+    std::vector<glm::vec3> cube_normals;
+    cube_normals.reserve(36);
+    for (std::size_t i = 0; i < cube_buffer.size(); i += 9)
+    {
+        const glm::vec3 a(cube_buffer[i], cube_buffer[i + 1], cube_buffer[i + 2]);
+        const glm::vec3 b(cube_buffer[i + 3], cube_buffer[i + 4], cube_buffer[i + 5]);
+        const glm::vec3 c(cube_buffer[i + 6], cube_buffer[i + 7], cube_buffer[i + 8]);
+        const glm::vec3 normal = glm::normalize(glm::cross(b - a, c - a));
+        cube_normals.insert(cube_normals.end(), 3, normal);
+    }
+
+    return Mesh{cube_buffer, std::nullopt, cube_colour_buffer, std::nullopt, cube_normals};
 }
 
 inline Mesh get_square()
@@ -360,5 +394,5 @@ inline Mesh get_obj_mesh(const char *path)
 
     std::vector<float> whiteColours(vertices.size() * 3, 1.0f);
 
-    return Mesh{vertexFloats, std::nullopt, whiteColours, uvs};
+    return Mesh{vertexFloats, std::nullopt, whiteColours, uvs, normals};
 }
