@@ -36,6 +36,7 @@ add_executable(opusC
     games/sandbox.cpp
     resource_manager/resource_manager.cpp
     renderer/sprite_renderer.cpp
+    logger/logger.cpp
 )
 
 # Header directories
@@ -47,6 +48,7 @@ target_include_directories(opusC PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/games
     ${CMAKE_CURRENT_SOURCE_DIR}/texture
     ${CMAKE_CURRENT_SOURCE_DIR}/resource_manager
+    ${CMAKE_CURRENT_SOURCE_DIR}/logger
     ${CMAKE_CURRENT_SOURCE_DIR}/handlers
     ${CMAKE_CURRENT_SOURCE_DIR}/enums
     ${CMAKE_CURRENT_SOURCE_DIR}/renderer

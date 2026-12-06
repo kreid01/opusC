@@ -10,6 +10,7 @@
 #include <shader.h>
 
 #include <imgui.h>
+#include <imgui_internal.h>
 #include <imgui_impl_glfw.h>
 #include <imgui_impl_opengl3.h>
 #include "misc/cpp/imgui_stdlib.h"
@@ -26,6 +27,7 @@
 #include "platform.h"
 #include "sandbox.h"
 #include "resource_manager.h"
+#include "logger.h"
 
 double timeElapsed = glfwGetTime();
 float deltaTime = 0;
@@ -106,145 +108,173 @@ void update_game_fbo(int width, int height)
 void editor_ui(Pong &pong, Breakout &breakout, FlappyBird &flappy_bird, Platformer &platform, Sandbox &sandbox)
 {
     const ImGuiViewport *viewport = ImGui::GetMainViewport();
-    ImGui::SetNextWindowPos(viewport->WorkPos);
-    ImGui::SetNextWindowSize(viewport->WorkSize);
+    const ImGuiID dockspaceId = ImGui::DockSpaceOverViewport(
+        0, viewport, ImGuiDockNodeFlags_PassthruCentralNode);
 
-    ImGuiWindowFlags window_flags = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
-                                    ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse |
-                                    ImGuiWindowFlags_NoBringToFrontOnFocus;
-
-    ImGui::Begin("AppWindow", nullptr, window_flags);
-
-    ImGui::BeginChild("SidePanel", ImVec2(300.0f, 0.0f), true);
-    if (ImGui::CollapsingHeader("Games"))
+    ImGuiDockNode *rootNode = ImGui::DockBuilderGetNode(dockspaceId);
+    if (rootNode != nullptr && !rootNode->IsSplitNode() && rootNode->Windows.Size == 0)
     {
-        if (ImGui::Button("Pong", ImVec2(-1, 0)))
-        {
-            game = Enums::Game::Pong;
-            curr_objects = &pong.objects;
-            start();
-        }
-        if (ImGui::Button("Breakout", ImVec2(-1, 0)))
-        {
-            game = Enums::Game::Breakout;
-            curr_objects = &breakout.objects;
-            start();
-        }
-        if (ImGui::Button("Flappy Bird", ImVec2(-1, 0)))
-        {
-            game = Enums::Game::Flappy;
-            curr_objects = &flappy_bird.objects;
-            start();
-        }
-        if (ImGui::Button("Platformer", ImVec2(-1, 0)))
-        {
-            game = Enums::Game::Platform;
-            curr_objects = &platform.objects;
-            start();
-        }
-        if (ImGui::Button("3D Sandbox", ImVec2(-1, 0)))
-        {
-            game = Enums::Game::Sandbox;
-            sandbox.mouseInitialized = false;
-            // curr_objects = &platform.objects;
-            start();
-        }
+        ImGui::DockBuilderRemoveNode(dockspaceId);
+        ImGui::DockBuilderAddNode(dockspaceId, ImGuiDockNodeFlags_DockSpace);
+        ImGui::DockBuilderSetNodePos(dockspaceId, viewport->WorkPos);
+        ImGui::DockBuilderSetNodeSize(dockspaceId, viewport->WorkSize);
+
+        ImGuiID centerId = 0;
+        ImGuiID sideId = 0;
+        ImGui::DockBuilderSplitNode(dockspaceId, ImGuiDir_Left, 0.22f, &sideId, &centerId);
+
+        ImGuiID viewportId = 0;
+        ImGuiID bottomId = 0;
+        ImGui::DockBuilderSplitNode(centerId, ImGuiDir_Down, 0.24f, &bottomId, &viewportId);
+
+        ImGui::DockBuilderDockWindow("Side Panel", sideId);
+        ImGui::DockBuilderDockWindow("Viewport", viewportId);
+        ImGui::DockBuilderDockWindow("Bottom Panel", bottomId);
+        ImGui::DockBuilderFinish(dockspaceId);
     }
 
-    if (ImGui::CollapsingHeader("Object Properties"))
+    if (ImGui::Begin("Side Panel"))
     {
-        if (curr_objects != nullptr)
+        if (ImGui::CollapsingHeader("Games"))
         {
-            for (int i = 0; i < curr_objects->size(); i++)
+            if (ImGui::Button("Pong", ImVec2(-1, 0)))
             {
-                auto &object = (*curr_objects)[i];
-                ImGui::PushID(i);
+                game = Enums::Game::Pong;
+                curr_objects = &pong.objects;
+                start();
+            }
+            if (ImGui::Button("Breakout", ImVec2(-1, 0)))
+            {
+                game = Enums::Game::Breakout;
+                curr_objects = &breakout.objects;
+                start();
+            }
+            if (ImGui::Button("Flappy Bird", ImVec2(-1, 0)))
+            {
+                game = Enums::Game::Flappy;
+                curr_objects = &flappy_bird.objects;
+                start();
+            }
+            if (ImGui::Button("Platformer", ImVec2(-1, 0)))
+            {
+                game = Enums::Game::Platform;
+                curr_objects = &platform.objects;
+                start();
+            }
+            if (ImGui::Button("3D Sandbox", ImVec2(-1, 0)))
+            {
+                game = Enums::Game::Sandbox;
+                sandbox.mouseInitialized = false;
+                // curr_objects = &platform.objects;
+                start();
+            }
+        }
 
-                std::string name = object->name.empty()
-                                       ? "Object " + std::to_string(i)
-                                       : object->name;
-
-                if (ImGui::TreeNode("##Object", "%s", name.c_str()))
+        if (ImGui::CollapsingHeader("Object Properties"))
+        {
+            if (curr_objects != nullptr)
+            {
+                for (int i = 0; i < curr_objects->size(); i++)
                 {
-                    ImGui::InputText("Name", &object->name);
+                    auto &object = (*curr_objects)[i];
+                    ImGui::PushID(i);
 
-                    ImGui::InputFloat3("Scale", &object->_scale.x);
-                    ImGui::InputFloat3("Position", &object->_position.x);
-                    ImGui::InputFloat3("Velocity", &object->_velocity.x);
+                    std::string name = object->name.empty()
+                                           ? "Object " + std::to_string(i)
+                                           : object->name;
 
-                    Texture2D texture = ResourceManager::getTexture(object->texture.c_str());
+                    if (ImGui::TreeNode("##Object", "%s", name.c_str()))
+                    {
+                        ImGui::InputText("Name", &object->name);
 
-                    ImGui::Image(
-                        (ImTextureID)(intptr_t)texture.ID,
-                        ImVec2(128, 128));
-                    ImGui::TreePop();
+                        ImGui::InputFloat3("Scale", &object->_scale.x);
+                        ImGui::InputFloat3("Position", &object->_position.x);
+                        ImGui::InputFloat3("Velocity", &object->_velocity.x);
+
+                        Texture2D texture = ResourceManager::getTexture(object->texture.c_str());
+
+                        ImGui::Image(
+                            (ImTextureID)(intptr_t)texture.ID,
+                            ImVec2(128, 128));
+                        ImGui::TreePop();
+                    }
+
+                    ImGui::PopID();
                 }
-
-                ImGui::PopID();
             }
-        }
 
-        if (curr_objects != nullptr)
-        {
-            if (ImGui::Button("+", ImVec2(-1, 0)))
+            if (curr_objects != nullptr)
             {
-                GameObject new_object = GameObject(
-                    glm::vec3(0.0f),
-                    glm::vec3(0.0f),
-                    glm::vec3(0.0f));
-                new_object.texture = "player";
+                if (ImGui::Button("+", ImVec2(-1, 0)))
+                {
+                    GameObject new_object = GameObject(
+                        glm::vec3(0.0f),
+                        glm::vec3(0.0f),
+                        glm::vec3(0.0f));
+                    new_object.texture = "player";
 
-                curr_objects->push_back(std::make_unique<GameObject>(new_object));
+                    curr_objects->push_back(std::make_unique<GameObject>(new_object));
+                }
             }
         }
-    }
 
-    if (ImGui::CollapsingHeader("Scene Hierarchy"))
+        if (ImGui::CollapsingHeader("Scene Hierarchy"))
+        {
+        }
+
+        if (ImGui::CollapsingHeader("Content Browser"))
+        {
+        }
+    }
+    ImGui::End();
+
+    if (ImGui::Begin("Viewport"))
     {
-    }
+        ImVec2 avail = ImGui::GetContentRegionAvail();
+        float scale = ImGui::GetIO().DisplayFramebufferScale.x; // Important for Mac Retina!
+        int texW = (int)(avail.x * scale);
+        int texH = (int)(avail.y * scale);
 
-    if (ImGui::CollapsingHeader("Content Browser"))
+        if (started && texW > 0 && texH > 0)
+        {
+            update_game_fbo(texW, texH);
+
+            glBindFramebuffer(GL_FRAMEBUFFER, gameFBO);
+            glViewport(0, 0, texW, texH);
+            clear();
+
+            if (game == Enums::Game::Pong)
+                pong.play(deltaTime, controller);
+            else if (game == Enums::Game::Breakout)
+                breakout.play(deltaTime, controller);
+            else if (game == Enums::Game::Flappy)
+                flappy_bird.play(deltaTime, controller);
+            else if (game == Enums::Game::Platform)
+                platform.play(deltaTime, controller);
+            else if (game == Enums::Game::Sandbox)
+                sandbox.show(deltaTime);
+
+            glBindFramebuffer(GL_FRAMEBUFFER, 0);
+            int fbW, fbH;
+            glfwGetFramebufferSize(window, &fbW, &fbH);
+            glViewport(0, 0, fbW, fbH);
+
+            ImGui::Image((ImTextureID)(intptr_t)gameTexture, avail, ImVec2(0, 1), ImVec2(1, 0));
+        }
+        else
+        {
+            ImGui::TextUnformatted("Select a game from the Side Panel.");
+        }
+    }
+    ImGui::End();
+
+    if (ImGui::Begin("Logs"))
     {
+        for (auto &log : Logger::Logs)
+        {
+            ImGui::Text("%s", log.c_str());
+        }
     }
-
-    ImGui::EndChild();
-
-    ImGui::SameLine();
-
-    ImGui::BeginChild("MainContent", ImVec2(0.0f, 0.0f), true);
-    ImVec2 avail = ImGui::GetContentRegionAvail();
-    float scale = ImGui::GetIO().DisplayFramebufferScale.x; // Important for Mac Retina!
-    int texW = (int)(avail.x * scale);
-    int texH = (int)(avail.y * scale);
-
-    if (started && texW > 0 && texH > 0)
-    {
-        update_game_fbo(texW, texH);
-
-        glBindFramebuffer(GL_FRAMEBUFFER, gameFBO);
-        glViewport(0, 0, texW, texH);
-        clear();
-
-        if (game == Enums::Game::Pong)
-            pong.play(deltaTime, controller);
-        else if (game == Enums::Game::Breakout)
-            breakout.play(deltaTime, controller);
-        else if (game == Enums::Game::Flappy)
-            flappy_bird.play(deltaTime, controller);
-        else if (game == Enums::Game::Platform)
-            platform.play(deltaTime, controller);
-        else if (game == Enums::Game::Sandbox)
-            sandbox.show(deltaTime);
-
-        glBindFramebuffer(GL_FRAMEBUFFER, 0);
-        int fbW, fbH;
-        glfwGetFramebufferSize(window, &fbW, &fbH);
-        glViewport(0, 0, fbW, fbH);
-
-        ImGui::Image((ImTextureID)(intptr_t)gameTexture, avail, ImVec2(0, 1), ImVec2(1, 0));
-    }
-
-    ImGui::EndChild();
     ImGui::End();
 }
 
@@ -273,7 +303,8 @@ void tick(Pong &pong, Breakout &breakout, FlappyBird &flappy_bird, Platformer &p
                      ImGuiWindowFlags_AlwaysAutoResize |
                      ImGuiWindowFlags_NoSavedSettings |
                      ImGuiWindowFlags_NoInputs |
-                     ImGuiWindowFlags_NoNav);
+                     ImGuiWindowFlags_NoNav |
+                     ImGuiWindowFlags_NoDocking);
     ImGui::Text("FPS: %.1f", ImGui::GetIO().Framerate);
     ImGui::End();
 
@@ -287,6 +318,7 @@ void ui()
 {
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
+    ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_DockingEnable;
 
     ImGui_ImplGlfw_InitForOpenGL(window, true);
     ImGui_ImplOpenGL3_Init("#version 330");
