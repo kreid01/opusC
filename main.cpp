@@ -24,7 +24,11 @@
 #include "json.h"
 #include "script_runtime.h"
 #include "audio.h"
+#include "vfx_library.h"
+#include "attack_library.h"
 #include "editor_ui.h"
+#include "ecs/preview_runtime.h"
+#include "ecs/input_system.h"
 
 double timeElapsed = glfwGetTime();
 float deltaTime = 0;
@@ -296,7 +300,9 @@ void update_game_fbo(int width, int height)
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
 
-void tick(Maker3D &maker3d, Maker2D &maker2d, Scenes &scenes)
+void tick(Maker3D &maker3d, Maker2D &maker2d, Scenes &scenes,
+          ECS::PreviewRuntime &previewRuntime, VFX::Library &vfxLibrary,
+          Attacks::Library &attackLibrary)
 {
     double currentTime = glfwGetTime();
     deltaTime = currentTime - timeElapsed;
@@ -307,7 +313,7 @@ void tick(Maker3D &maker3d, Maker2D &maker2d, Scenes &scenes)
 
     clear();
     EditorUI::begin_frame();
-    EditorUI::draw(maker3d, maker2d, scenes);
+    EditorUI::draw(maker3d, maker2d, scenes, previewRuntime, vfxLibrary, attackLibrary);
     EditorUI::draw_fps();
     EditorUI::end_frame();
 }
@@ -353,6 +359,8 @@ void create_graphics_pipeline()
     ResourceManager::loadShader("../shaders/grid.vert.glsl", "../shaders/grid.frag.glsl", "grid");
     ResourceManager::loadShader("../shaders/grid2d.vert.glsl", "../shaders/grid2d.frag.glsl", "grid2d");
     ResourceManager::loadShader("../shaders/sprite.vs", "../shaders/sprite.frag", "maker2d_sprite");
+    ResourceManager::loadShader("../shaders/vfx.vert", "../shaders/vfx.frag", "vfx");
+    ResourceManager::loadShader("../shaders/projectile.vert", "../shaders/projectile.frag", "projectile");
 }
 
 void main_loop()
@@ -360,6 +368,14 @@ void main_loop()
     Maker3D maker3d = Maker3D();
     Maker2D maker2d = Maker2D();
     Scenes scenes;
+    ECS::PreviewRuntime previewRuntime;
+    VFX::Library vfxLibrary;
+    Attacks::Library attackLibrary;
+    attackLibrary.load(project_root_dir() / "attacks");
+    vfxLibrary.load(project_root_dir() / "vfx", project_root_dir() / "shaders/vfx.frag");
+    maker2d.vfxLibrary = &vfxLibrary;
+    maker3d.vfxLibrary = &vfxLibrary;
+    previewRuntime.add_system(ECS::make_keyboard_input_system(window));
     scenes.load_from_directory(project_root_dir() / "scenes");
     maker3d.set_scene(&scenes.current());
     maker2d.set_scene(&scenes.current());
@@ -370,7 +386,7 @@ void main_loop()
         InputHandler::processInput(window);
         glfwPollEvents();
         process_model_drops();
-        tick(maker3d, maker2d, scenes);
+        tick(maker3d, maker2d, scenes, previewRuntime, vfxLibrary, attackLibrary);
     }
     Scripts::unload_all();
 }

@@ -78,8 +78,17 @@ public:
                     object->objectId = item.value("objectId", object->objectId);
                     object->parentId = item.value("parentId", std::string{});
                     object->scriptName = item.value("scriptName", std::string{});
+                    object->vfxPreset = item.value("vfxPreset", std::string{});
+                    object->currentAnimation = item.value("currentAnimation", std::string{});
                     object->overrideAppearance = item.value("overrideAppearance", false);
                     object->overridePhysics = item.value("overridePhysics", false);
+                    object->overrideHealth = item.value("overrideHealth", false);
+                    object->overrideAttacks = item.value("overrideAttacks", false);
+                    if (item.contains("attackIds") && item["attackIds"].is_array())
+                        object->attackIds = item["attackIds"].get<std::vector<std::string>>();
+                    object->health = item.value("health", 0.0f);
+                    object->hitVfxPreset = item.value("hitVfxPreset", std::string{});
+                    object->deathVfxPreset = item.value("deathVfxPreset", std::string{});
                     object->name = item.value("name", std::string{});
                     object->assetId = item.value("assetId", std::string{});
                     object->texture = item.value("texture", std::string{});
@@ -94,6 +103,43 @@ public:
                     object->spriteAnimated = item.value("spriteAnimated", false);
                     object->animationFrameWidth = item.value("animationFrameWidth", 0);
                     object->animationFrameHeight = item.value("animationFrameHeight", 0);
+                    if (item.contains("animationFrameRects") && item["animationFrameRects"].is_array())
+                    {
+                        for (const auto &rect : item["animationFrameRects"])
+                        {
+                            if (rect.is_array() && rect.size() >= 4)
+                                object->animationFrameRects.emplace_back(rect[0].get<int>(), rect[1].get<int>(),
+                                                                          rect[2].get<int>(), rect[3].get<int>());
+                        }
+                    }
+                    if (item.contains("animationClips") && item["animationClips"].is_array())
+                    {
+                        for (const auto &clipData : item["animationClips"])
+                        {
+                            if (!clipData.is_object())
+                                continue;
+                            SpriteAnimationClip clip;
+                            clip.name = clipData.value("name", std::string("Animation"));
+                            clip.assetId = clipData.value("assetId", std::string{});
+                            clip.frameWidth = clipData.value("frameWidth", 0);
+                            clip.frameHeight = clipData.value("frameHeight", 0);
+                            clip.columns = clipData.value("columns", 1);
+                            clip.startFrame = clipData.value("startFrame", 0);
+                            clip.frameCount = clipData.value("frameCount", 1);
+                            clip.margin = clipData.value("margin", 0);
+                            clip.spacing = clipData.value("spacing", 0);
+                            clip.canvasWidth = clipData.value("canvasWidth", clip.frameWidth);
+                            clip.canvasHeight = clipData.value("canvasHeight", clip.frameHeight);
+                            clip.fps = clipData.value("fps", 8.0f);
+                            clip.loop = clipData.value("loop", true);
+                            if (clipData.contains("frameRects") && clipData["frameRects"].is_array())
+                                for (const auto &rect : clipData["frameRects"])
+                                    if (rect.is_array() && rect.size() >= 4)
+                                        clip.frameRects.emplace_back(rect[0].get<int>(), rect[1].get<int>(),
+                                                                     rect[2].get<int>(), rect[3].get<int>());
+                            object->animationClips.push_back(std::move(clip));
+                        }
+                    }
                     object->animationFrameCount = item.value("animationFrameCount", 1);
                     object->animationStartFrame = item.value("animationStartFrame", 0);
                     object->animationColumns = item.value("animationColumns", 1);
@@ -209,8 +255,16 @@ public:
                 {"objectId", object->objectId},
                 {"parentId", object->parentId},
                 {"scriptName", object->scriptName},
+                {"vfxPreset", object->vfxPreset},
+                {"currentAnimation", object->currentAnimation},
                 {"overrideAppearance", object->overrideAppearance},
                 {"overridePhysics", object->overridePhysics},
+                {"overrideHealth", object->overrideHealth},
+                {"overrideAttacks", object->overrideAttacks},
+                {"attackIds", object->attackIds},
+                {"health", object->health},
+                {"hitVfxPreset", object->hitVfxPreset},
+                {"deathVfxPreset", object->deathVfxPreset},
                 {"name", object->name},
                 {"assetId", object->assetId},
                 {"texture", object->texture},
@@ -230,6 +284,31 @@ public:
                 {"spriteAnimated", object->spriteAnimated},
                 {"animationFrameWidth", object->animationFrameWidth},
                 {"animationFrameHeight", object->animationFrameHeight},
+                {"animationFrameRects", [&]()
+                 {
+                     json rects = json::array();
+                     for (const glm::ivec4 &rect : object->animationFrameRects)
+                         rects.push_back({rect.x, rect.y, rect.z, rect.w});
+                     return rects;
+                 }()},
+                {"animationClips", [&]()
+                 {
+                     json clips = json::array();
+                     for (const SpriteAnimationClip &clip : object->animationClips)
+                     {
+                         json rects = json::array();
+                         for (const glm::ivec4 &rect : clip.frameRects)
+                             rects.push_back({rect.x, rect.y, rect.z, rect.w});
+                         clips.push_back({{"name", clip.name}, {"assetId", clip.assetId},
+                                          {"frameWidth", clip.frameWidth}, {"frameHeight", clip.frameHeight},
+                                          {"columns", clip.columns}, {"startFrame", clip.startFrame},
+                                          {"frameCount", clip.frameCount},
+                                          {"margin", clip.margin}, {"spacing", clip.spacing},
+                                          {"canvasWidth", clip.canvasWidth}, {"canvasHeight", clip.canvasHeight},
+                                          {"fps", clip.fps}, {"loop", clip.loop}, {"frameRects", rects}});
+                     }
+                     return clips;
+                 }()},
                 {"animationFrameCount", object->animationFrameCount},
                 {"animationStartFrame", object->animationStartFrame},
                 {"animationColumns", object->animationColumns},

@@ -267,6 +267,21 @@ namespace Scripts
         }
     }
 
+    void update_object(GameObject &object, const std::string &scriptName, float deltaTime,
+                       const std::filesystem::path &scriptsDirectory)
+    {
+        if (deltaTime <= 0.0f || scriptName.empty())
+            return;
+
+        LoadedScript *script = get_script(scriptName, scriptsDirectory);
+        if (script == nullptr)
+            return;
+        if (script->updateWithApi != nullptr)
+            script->updateWithApi(&object, deltaTime, &scriptApi);
+        else if (script->update != nullptr)
+            script->update(&object, deltaTime);
+    }
+
     void update_scene(Scene &scene, float deltaTime, const std::filesystem::path &scriptsDirectory)
     {
         if (deltaTime <= 0.0f)
@@ -284,14 +299,7 @@ namespace Scripts
         {
             if (object == nullptr)
                 continue;
-            LoadedScript *script = get_script(Prefabs::resolved_script_name(scene, *object), scriptsDirectory);
-            if (script != nullptr)
-            {
-                if (script->updateWithApi != nullptr)
-                    script->updateWithApi(object.get(), deltaTime, &scriptApi);
-                else if (script->update != nullptr)
-                    script->update(object.get(), deltaTime);
-            }
+            update_object(*object, Prefabs::resolved_script_name(scene, *object), deltaTime, scriptsDirectory);
         }
     }
 

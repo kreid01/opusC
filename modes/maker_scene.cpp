@@ -14,6 +14,13 @@ void MakerScene::add_game_object(std::unique_ptr<GameObject> object)
     scene().dirty = true;
 }
 
+void MakerScene::queue_transient_vfx(const std::string &preset, const glm::vec3 &position,
+                                     const glm::vec3 &scale)
+{
+    if (!preset.empty())
+        transientVfx.push_back({preset, position, scale, 0.0f});
+}
+
 void MakerScene::delete_game_object(int index)
 {
     if (index < 0 || index >= static_cast<int>(objects().size()))
@@ -23,6 +30,8 @@ void MakerScene::delete_game_object(int index)
     const std::string replacementParentId = objects()[index]->parentId;
     const bool parentOverridesAppearance = objects()[index]->overrideAppearance;
     const bool parentOverridesPhysics = objects()[index]->overridePhysics;
+    const bool parentOverridesHealth = objects()[index]->overrideHealth;
+    const bool parentOverridesAttacks = objects()[index]->overrideAttacks;
     for (const auto &object : objects())
     {
         if (object->parentId == removedObjectId)
@@ -40,6 +49,9 @@ void MakerScene::delete_game_object(int index)
                 object->spriteAnimated = inherited.spriteAnimated;
                 object->animationFrameWidth = inherited.animationFrameWidth;
                 object->animationFrameHeight = inherited.animationFrameHeight;
+                object->animationFrameRects = inherited.animationFrameRects;
+                object->animationClips = inherited.animationClips;
+                object->currentAnimation = inherited.currentAnimation;
                 object->animationFrameCount = inherited.animationFrameCount;
                 object->animationStartFrame = inherited.animationStartFrame;
                 object->animationColumns = inherited.animationColumns;
@@ -57,6 +69,18 @@ void MakerScene::delete_game_object(int index)
                 object->gravity = inherited.gravity;
                 object->rigidBody = inherited.rigidBody;
                 object->overridePhysics = true;
+            }
+            if (!object->overrideHealth && (replacementParentId.empty() || parentOverridesHealth))
+            {
+                object->health = inherited.health;
+                object->hitVfxPreset = inherited.hitVfxPreset;
+                object->deathVfxPreset = inherited.deathVfxPreset;
+                object->overrideHealth = true;
+            }
+            if (!object->overrideAttacks && (replacementParentId.empty() || parentOverridesAttacks))
+            {
+                object->attackIds = inherited.attackIds;
+                object->overrideAttacks = true;
             }
             if (object->scriptName.empty())
                 object->scriptName = Prefabs::resolved_script_name(scene(), *object);
@@ -83,6 +107,67 @@ void MakerScene::manipulate_selected_object(float x, float y, float width, float
         return;
 
     GameObject &object = *objects()[selected_object()];
+    const GameObject effective = Prefabs::resolved_properties(scene(), object);
+    if (transformTool == MakerTransformTool::Hitbox)
+    {
+        if (!effective.showhitbox || (!object.parentId.empty() && !object.overridePhysics))
+            return;
+
+        const glm::vec3 objectCenter = planar
+            ? glm::vec3(object._position.x + object._scale.x * 0.5f,
+                        object._position.y + object._scale.y * 0.5f, object._position.z)
+            : object._position;
+        glm::mat4 rotation(1.0f);
+        if (planar)
+            rotation = glm::rotate(rotation, glm::radians(object.rotate), glm::vec3(0.0f, 0.0f, 1.0f));
+        else
+        {
+            rotation = glm::rotate(rotation, object.rotation3D.x, glm::vec3(1.0f, 0.0f, 0.0f));
+            rotation = glm::rotate(rotation, object.rotation3D.y, glm::vec3(0.0f, 1.0f, 0.0f));
+            rotation = glm::rotate(rotation, object.rotation3D.z, glm::vec3(0.0f, 0.0f, 1.0f));
+        }
+        const float size = std::max(0.001f, std::abs(object.hitbox.w));
+        glm::mat4 hitboxModel = glm::translate(glm::mat4(1.0f), objectCenter);
+        hitboxModel *= rotation;
+        hitboxModel = glm::translate(hitboxModel, glm::vec3(object.hitbox));
+        hitboxModel = glm::scale(hitboxModel, planar
+            ? glm::vec3(std::abs(object._scale.x) * size, std::abs(object._scale.y) * size, 1.0f)
+            : glm::abs(object._scale) * size);
+
+        ImGuizmo::SetDrawlist(ImGui::GetWindowDrawList());
+        ImGuizmo::SetRect(x, y, width, height);
+        ImGuizmo::SetOrthographic(planar);
+        const ImGuizmo::OPERATION operation = ImGuizmo::TRANSLATE | ImGuizmo::SCALEU;
+        float snap[3] = {snapStep, snapStep, snapStep};
+        if (!ImGuizmo::Manipulate(glm::value_ptr(view), glm::value_ptr(projection), operation,
+                                  ImGuizmo::WORLD, glm::value_ptr(hitboxModel), nullptr,
+                                  snappingEnabled ? snap : nullptr))
+            return;
+
+        float translation[3], rotationDegrees[3], scale[3];
+        ImGuizmo::DecomposeMatrixToComponents(glm::value_ptr(hitboxModel), translation,
+                                               rotationDegrees, scale);
+        const glm::vec3 worldOffset = glm::vec3(translation[0], translation[1], translation[2]) - objectCenter;
+        object.hitbox.x = (glm::inverse(rotation) * glm::vec4(worldOffset, 0.0f)).x;
+        object.hitbox.y = (glm::inverse(rotation) * glm::vec4(worldOffset, 0.0f)).y;
+        object.hitbox.z = (glm::inverse(rotation) * glm::vec4(worldOffset, 0.0f)).z;
+        float ratios = 0.0f;
+        int ratioCount = 0;
+        const glm::vec3 objectScale = glm::abs(object._scale);
+        for (int axis = 0; axis < (planar ? 2 : 3); ++axis)
+        {
+            if (objectScale[axis] > 0.0001f)
+            {
+                ratios += std::abs(scale[axis]) / objectScale[axis];
+                ++ratioCount;
+            }
+        }
+        if (ratioCount > 0)
+            object.hitbox.w = std::max(0.001f, ratios / static_cast<float>(ratioCount));
+        scene().dirty = true;
+        return;
+    }
+
     glm::mat4 model(1.0f);
     if (planar)
     {
@@ -175,7 +260,11 @@ void MakerScene::draw_hitbox_overlays(float x, float y, float width, float heigh
     {
         const GameObject &object = *objectPointer;
         const GameObject properties = Prefabs::resolved_properties(scene(), object);
-        if (!properties.showhitbox)
+        const bool isSelectedHitbox = selected_object() >= 0 &&
+                                      selected_object() < static_cast<int>(objects().size()) &&
+                                      objects()[selected_object()].get() == objectPointer.get() &&
+                                      transformTool == MakerTransformTool::Hitbox;
+        if (!properties.showhitbox && !isSelectedHitbox)
             continue;
 
         const float sizeMultiplier = std::abs(properties.hitbox.w);

@@ -9,11 +9,16 @@
 #include "input_handler.h"
 #include "logger.h"
 #include "json.h"
-#include "physics.h"
 #include "script_runtime.h"
 #include "prefab.h"
 #include "sprite_sheet_editor.h"
 #include "ui_canvas.h"
+#include "vfx_editor.h"
+#include "vfx_library.h"
+#include "attack_library.h"
+#include "attack_editor.h"
+#include "../ecs/preview_runtime.h"
+#include "../ecs/components.h"
 #include "imgui.h"
 #include "imgui_internal.h"
 #include "ImGuizmo.h"
@@ -43,9 +48,10 @@ namespace EditorUI
     namespace
     {
         Modes::Mode mode = Modes::Mode::Maker3D;
+        VFX::Editor vfxEditor;
+        Attacks::Editor attackEditor;
         enum class PreviewState { Editing, Playing, Paused };
         PreviewState previewState = PreviewState::Editing;
-        Physics::SceneSnapshot previewSnapshot;
 
         struct SceneObjectDragPayload
         {
@@ -158,7 +164,77 @@ bool preview_button(const char *id, const char *tooltip, bool selected, int icon
     return clicked;
 }
 
-bool draw_object_properties(Scene &scene, int objectIndex, Modes::Mode currentMode)
+bool draw_vfx_preset_combo(const char *label, std::string &selectedPreset, const VFX::Library &library)
+{
+    bool changed = false;
+    const char *preview = selectedPreset.empty() ? "None" : selectedPreset.c_str();
+    ImGui::PushID(label);
+    ImGui::TextUnformatted(label);
+    ImGui::SetNextItemWidth(-1.0f);
+    if (ImGui::BeginCombo("##VFXPreset", preview))
+    {
+        if (ImGui::Selectable("None", selectedPreset.empty()))
+        {
+            selectedPreset.clear();
+            changed = true;
+        }
+        for (const auto &[name, preset] : library.presets())
+        {
+            (void)preset;
+            const bool selected = selectedPreset == name;
+            if (ImGui::Selectable(name.c_str(), selected))
+            {
+                selectedPreset = name;
+                changed = true;
+            }
+            if (selected)
+                ImGui::SetItemDefaultFocus();
+        }
+        ImGui::EndCombo();
+    }
+    ImGui::PopID();
+    return changed;
+}
+
+bool draw_attack_assignments(GameObject &object, const Attacks::Library &library)
+{
+    std::string preview;
+    for (const std::string &attackId : object.attackIds)
+    {
+        if (!preview.empty())
+            preview += ", ";
+        preview += attackId;
+    }
+    if (preview.empty())
+        preview = "None";
+
+    bool changed = false;
+    ImGui::TextUnformatted("Assigned Attacks");
+    ImGui::SetNextItemWidth(-1.0f);
+    if (ImGui::BeginCombo("##AssignedAttacks", preview.c_str()))
+    {
+        for (const auto &[name, definition] : library.items())
+        {
+            (void)definition;
+            const auto found = std::find(object.attackIds.begin(), object.attackIds.end(), name);
+            const bool selected = found != object.attackIds.end();
+            if (ImGui::Selectable(name.c_str(), selected, ImGuiSelectableFlags_NoAutoClosePopups))
+            {
+                if (selected)
+                    object.attackIds.erase(found);
+                else
+                    object.attackIds.push_back(name);
+                changed = true;
+            }
+        }
+        ImGui::EndCombo();
+    }
+    return changed;
+}
+
+bool draw_object_properties(Scene &scene, int objectIndex, Modes::Mode currentMode,
+                            const VFX::Library &vfxLibrary,
+                            const Attacks::Library &attackLibrary)
 {
     GameObject &object = *scene.objects[objectIndex];
     bool changed = false;
@@ -215,6 +291,9 @@ bool draw_object_properties(Scene &scene, int objectIndex, Modes::Mode currentMo
                 object.spriteAnimated = effective.spriteAnimated;
                 object.animationFrameWidth = effective.animationFrameWidth;
                 object.animationFrameHeight = effective.animationFrameHeight;
+                object.animationFrameRects = effective.animationFrameRects;
+                object.animationClips = effective.animationClips;
+                object.currentAnimation = effective.currentAnimation;
                 object.animationFrameCount = effective.animationFrameCount;
                 object.animationStartFrame = effective.animationStartFrame;
                 object.animationColumns = effective.animationColumns;
@@ -256,6 +335,56 @@ bool draw_object_properties(Scene &scene, int objectIndex, Modes::Mode currentMo
                         ImGui::SetItemDefaultFocus();
                 }
                 ImGui::EndCombo();
+            }
+            if (!object.animationClips.empty())
+            {
+                const auto activeClip = std::find_if(object.animationClips.begin(), object.animationClips.end(),
+                                                     [&](const SpriteAnimationClip &clip)
+                                                     { return clip.name == object.currentAnimation; });
+                const char *activeName = activeClip == object.animationClips.end()
+                                             ? object.animationClips.front().name.c_str()
+                                             : activeClip->name.c_str();
+                if (ImGui::BeginCombo("Animation", activeName))
+                {
+                    bool removedClip = false;
+                    for (std::size_t clipIndex = 0; clipIndex < object.animationClips.size(); ++clipIndex)
+                    {
+                        const SpriteAnimationClip &clip = object.animationClips[clipIndex];
+                        const bool selected = object.currentAnimation == clip.name;
+                        if (ImGui::Selectable(clip.name.c_str(), selected))
+                        {
+                            object.currentAnimation = clip.name;
+                            object.animationElapsed = 0.0f;
+                            object.spriteAnimated = true;
+                            changed = true;
+                        }
+                        if (selected)
+                            ImGui::SetItemDefaultFocus();
+                        ImGui::PushID(static_cast<int>(clipIndex));
+                        if (ImGui::BeginPopupContextItem("AnimationClipContext"))
+                        {
+                            if (ImGui::MenuItem("Delete animation"))
+                            {
+                                const bool deletingCurrent = object.currentAnimation == clip.name;
+                                object.animationClips.erase(object.animationClips.begin() +
+                                                            static_cast<std::ptrdiff_t>(clipIndex));
+                                if (deletingCurrent)
+                                    object.currentAnimation = object.animationClips.empty()
+                                                                  ? std::string{}
+                                                                  : object.animationClips.front().name;
+                                object.animationElapsed = 0.0f;
+                                object.spriteAnimated = !object.animationClips.empty();
+                                changed = true;
+                                removedClip = true;
+                            }
+                            ImGui::EndPopup();
+                        }
+                        ImGui::PopID();
+                        if (removedClip)
+                            break;
+                    }
+                    ImGui::EndCombo();
+                }
             }
         }
         else if (ImGui::BeginCombo("Model", asset_name_for_id(object.assetId).c_str()))
@@ -309,6 +438,48 @@ bool draw_object_properties(Scene &scene, int objectIndex, Modes::Mode currentMo
         changed |= ImGui::Checkbox("Gravity", &object.gravity);
     }
 
+    if (hasParent && ImGui::Checkbox("Override Health", &object.overrideHealth))
+    {
+        changed = true;
+        if (object.overrideHealth)
+        {
+            object.health = effective.health;
+            object.hitVfxPreset = effective.hitVfxPreset;
+            object.deathVfxPreset = effective.deathVfxPreset;
+        }
+    }
+    if (hasParent && !object.overrideHealth)
+    {
+        ImGui::TextDisabled("Health inherited from %s", parentName.c_str());
+    }
+    else
+    {
+        ImGui::TextUnformatted("Health");
+        ImGui::SetNextItemWidth(-1.0f);
+        if (ImGui::InputFloat("##Health", &object.health, 1.0f, 5.0f, "%.1f"))
+        {
+            object.health = std::max(0.0f, object.health);
+            changed = true;
+        }
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("Starting health. Set above zero to make this object damageable.");
+        if (draw_vfx_preset_combo("VFX on Hit", object.hitVfxPreset, vfxLibrary))
+            changed = true;
+        if (draw_vfx_preset_combo("VFX on Death", object.deathVfxPreset, vfxLibrary))
+            changed = true;
+    }
+
+    if (hasParent && ImGui::Checkbox("Override Attacks", &object.overrideAttacks))
+    {
+        changed = true;
+        if (object.overrideAttacks)
+            object.attackIds = effective.attackIds;
+    }
+    if (hasParent && !object.overrideAttacks)
+        ImGui::TextDisabled("Attacks inherited from %s", parentName.c_str());
+    else if (draw_attack_assignments(object, attackLibrary))
+        changed = true;
+
     ImGui::TextUnformatted("Script");
     ImGui::SetNextItemWidth(-1.0f);
     if (ImGui::InputText("##Script", &object.scriptName))
@@ -360,7 +531,9 @@ void draw_imgui()
     ImGuizmo::BeginFrame();
 }
 
-void draw(Maker3D &maker3d, Maker2D &maker2d, Scenes &scenes)
+void draw(Maker3D &maker3d, Maker2D &maker2d, Scenes &scenes,
+          ECS::PreviewRuntime &runtime, VFX::Library &vfxLibrary,
+          Attacks::Library &attackLibrary)
 {
     static SpriteSheetEditor spriteSheetEditor;
     enum class RenameTarget
@@ -414,6 +587,8 @@ void draw(Maker3D &maker3d, Maker2D &maker2d, Scenes &scenes)
         ImGui::DockBuilderDockWindow("Side Panel", sideId);
         ImGui::DockBuilderDockWindow("Viewport", viewportId);
         ImGui::DockBuilderDockWindow("Sprite Sheet", viewportId);
+        ImGui::DockBuilderDockWindow("VFX Editor", viewportId);
+        ImGui::DockBuilderDockWindow("Attack Editor", viewportId);
         ImGui::DockBuilderDockWindow("UI Editor", viewportId);
         ImGui::DockBuilderDockWindow("Content Browser", browserId);
         ImGui::DockBuilderDockWindow("Logs", logsId);
@@ -422,6 +597,7 @@ void draw(Maker3D &maker3d, Maker2D &maker2d, Scenes &scenes)
 
     if (ImGui::Begin("Side Panel"))
     {
+        ImGui::BeginDisabled(previewState != PreviewState::Editing);
         if (ImGui::CollapsingHeader("Modes"))
         {
             if (ImGui::Button("3D Maker", ImVec2(-1, 0)))
@@ -436,6 +612,7 @@ void draw(Maker3D &maker3d, Maker2D &maker2d, Scenes &scenes)
                 start();
             }
         }
+        ImGui::EndDisabled();
 
         ImGui::BeginDisabled(previewState != PreviewState::Editing);
         if (ImGui::CollapsingHeader("Scenes", ImGuiTreeNodeFlags_DefaultOpen))
@@ -564,7 +741,7 @@ void draw(Maker3D &maker3d, Maker2D &maker2d, Scenes &scenes)
 
                                 if (objectOpen)
                                 {
-                                    if (draw_object_properties(scene, objectIndex, mode))
+                                    if (draw_object_properties(scene, objectIndex, mode, vfxLibrary, attackLibrary))
                                         scene.dirty = true;
                                     ImGui::TreePop();
                                 }
@@ -728,6 +905,16 @@ void draw(Maker3D &maker3d, Maker2D &maker2d, Scenes &scenes)
         transform_tool_button("##RotateTool", "Rotate", MakerTransformTool::Rotate, activeMaker->transformTool, 1);
         ImGui::SameLine(0.0f, 3.0f);
         transform_tool_button("##ScaleTool", "Scale", MakerTransformTool::Scale, activeMaker->transformTool, 2);
+        ImGui::SameLine(0.0f, 3.0f);
+        const bool hitboxToolSelected = activeMaker->transformTool == MakerTransformTool::Hitbox;
+        if (hitboxToolSelected)
+            ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
+        if (ImGui::Button("Hitbox"))
+            activeMaker->transformTool = MakerTransformTool::Hitbox;
+        if (hitboxToolSelected)
+            ImGui::PopStyleColor();
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("Move the hitbox or drag its center handle to resize it. Enable Show Hitbox on the selected object.");
         ImGui::SameLine(0.0f, 10.0f);
         ImGui::Checkbox("Snap", &activeMaker->snappingEnabled);
         ImGui::SameLine(0.0f, 6.0f);
@@ -741,7 +928,7 @@ void draw(Maker3D &maker3d, Maker2D &maker2d, Scenes &scenes)
         if (preview_button("##PlayPreview", "Play scene preview", previewState == PreviewState::Playing, 0))
         {
             if (previewState == PreviewState::Editing)
-                Physics::capture_scene(scenes.current(), previewSnapshot);
+                runtime.start(scenes.current(), mode, project_root_dir() / "scripts", &attackLibrary);
             previewState = PreviewState::Playing;
         }
         ImGui::SameLine(0.0f, 3.0f);
@@ -755,7 +942,9 @@ void draw(Maker3D &maker3d, Maker2D &maker2d, Scenes &scenes)
         ImGui::SameLine(0.0f, 3.0f);
         if (preview_button("##ResetPreview", "Stop preview and return to editing", false, 2))
         {
-            Physics::restore_scene(scenes.current(), previewSnapshot);
+            runtime.stop();
+            maker2d.clear_transient_vfx();
+            maker3d.clear_transient_vfx();
             previewState = PreviewState::Editing;
         }
         if (previewState != PreviewState::Editing)
@@ -774,8 +963,72 @@ void draw(Maker3D &maker3d, Maker2D &maker2d, Scenes &scenes)
             scenes.current(), imageMin, avail, previewState == PreviewState::Playing);
         if (previewState == PreviewState::Playing)
         {
-            Scripts::update_scene(scenes.current(), deltaTime, project_root_dir() / "scripts");
-            Physics::step_scene(scenes.current(), mode, deltaTime);
+            const bool attackClicked = overViewport && !uiClickConsumed &&
+                                       ImGui::IsMouseClicked(ImGuiMouseButton_Left);
+            const bool leftHeld = ImGui::IsMouseDown(ImGuiMouseButton_Left);
+            for (ECS::Entity entity : runtime.world().registry().view<ECS::SceneObjectLink,
+                                                                        ECS::AnimationController>())
+            {
+                GameObject *object = runtime.world().registry().get<ECS::SceneObjectLink>(entity).object;
+                if (object == nullptr)
+                    continue;
+                std::string objectName = object->name;
+                std::transform(objectName.begin(), objectName.end(), objectName.begin(),
+                               [](unsigned char character)
+                               { return static_cast<char>(std::tolower(character)); });
+                if (objectName != "player")
+                    continue;
+
+                ECS::AnimationController &animation =
+                    runtime.world().registry().get<ECS::AnimationController>(entity);
+                if (attackClicked)
+                {
+                    animation.attackHeld = true;
+                    animation.play("attack");
+                }
+                else if (animation.attackHeld && !leftHeld)
+                {
+                    animation.attackHeld = false;
+                }
+            }
+            runtime.update(deltaTime);
+            ECS::Registry &registry = runtime.world().registry();
+            for (ECS::Entity entity : registry.view<ECS::VFXEvent>())
+            {
+                const ECS::VFXEvent event = registry.get<ECS::VFXEvent>(entity);
+                if (mode == Modes::Mode::Maker2D)
+                    maker2d.queue_transient_vfx(event.preset, event.position, event.scale);
+                else
+                    maker3d.queue_transient_vfx(event.preset, event.position, event.scale);
+                registry.destroy(entity);
+            }
+        }
+        if (previewState != PreviewState::Editing)
+        {
+            std::vector<RuntimeProjectileVisual> visuals;
+            const ECS::Registry &registry = runtime.world().registry();
+            for (ECS::Entity entity : registry.view<ECS::Projectile, ECS::Transform>())
+            {
+                const ECS::Projectile &projectile = registry.get<ECS::Projectile>(entity);
+                const ECS::Transform &transform = registry.get<ECS::Transform>(entity);
+                visuals.push_back({transform.position, transform.scale, projectile.tint,
+                                   projectile.spriteAssetId});
+            }
+            if (mode == Modes::Mode::Maker2D)
+            {
+                maker2d.set_runtime_projectiles(std::move(visuals));
+                maker3d.clear_runtime_projectiles();
+            }
+            else
+            {
+                maker3d.set_runtime_projectiles(std::move(visuals));
+                maker2d.clear_runtime_projectiles();
+            }
+        }
+        else
+        {
+            maker2d.clear_runtime_projectiles();
+            maker3d.clear_runtime_projectiles();
         }
         float scale = ImGui::GetIO().DisplayFramebufferScale.x; // Important for Mac Retina!
         int texW = (int)(avail.x * scale);
@@ -791,7 +1044,9 @@ void draw(Maker3D &maker3d, Maker2D &maker2d, Scenes &scenes)
 
             if (mode == Modes::Mode::Maker3D)
                 maker3d.show(deltaTime, overViewport &&
-                                            !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId));
+                                            !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId),
+                             previewState == PreviewState::Playing ? deltaTime : 0.0f,
+                             previewState == PreviewState::Editing);
             else
                 maker2d.show(previewState == PreviewState::Playing ? deltaTime : 0.0f);
 
@@ -877,6 +1132,9 @@ void draw(Maker3D &maker3d, Maker2D &maker2d, Scenes &scenes)
     ImGui::End();
 
     spriteSheetEditor.draw(maker2d, assets, project_root_dir(), mode == Modes::Mode::Maker2D, deltaTime);
+    vfxEditor.draw(vfxLibrary, maker2d, maker3d, mode == Modes::Mode::Maker2D,
+                   previewState == PreviewState::Editing);
+    attackEditor.draw(attackLibrary, assets, vfxLibrary);
     GameUI::draw_editor(scenes.current(), assets);
 
     if (ImGui::Begin("Logs"))
@@ -992,6 +1250,7 @@ void initialize(GLFWwindow *appWindow)
 
 void shutdown()
 {
+    vfxEditor.shutdown();
     ImGui_ImplOpenGL3_Shutdown();
     ImGui_ImplGlfw_Shutdown();
     ImGui::DestroyContext();

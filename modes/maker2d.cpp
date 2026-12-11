@@ -2,9 +2,11 @@
 #include "prefab.h"
 #include "resource_manager.h"
 #include "sprite_renderer.h"
+#include <memory>
 #include <glm/gtc/matrix_transform.hpp>
 #include <GLFW/glfw3.h>
 #include <glad/glad.h>
+#include <algorithm>
 #include <cmath>
 
 extern GLFWwindow *window;
@@ -44,6 +46,16 @@ void Maker2D::add_sprite(const std::string &assetId, glm::vec2 centerPosition)
     object->assetId = assetId;
     object->texture = assetId;
     object->name = assetId;
+    add_game_object(std::move(object));
+}
+
+void Maker2D::add_vfx_instance(const VFX::Preset &preset, glm::vec2 centerPosition)
+{
+    auto object = std::make_unique<GameObject>(
+        glm::vec3(160.0f * preset.size, 160.0f * preset.size, 0.0f),
+        glm::vec3(centerPosition.x, centerPosition.y, 0.0f));
+    object->name = preset.name;
+    object->vfxPreset = preset.name;
     add_game_object(std::move(object));
 }
 
@@ -148,6 +160,8 @@ void Maker2D::show(float deltaTime)
         spriteShader.setInteger("image", 0);
         spriteRenderer = std::make_unique<SpriteRenderer>(spriteShader);
     }
+    if (vfxLibrary != nullptr && !vfxRenderer)
+        vfxRenderer = std::make_unique<VFX::Renderer>(ResourceManager::getShader("vfx"));
 
     viewWidthPixels = width;
     viewHeightPixels = height;
@@ -178,12 +192,68 @@ void Maker2D::show(float deltaTime)
     spriteRenderer->SetProjection(projection * view);
     for (auto &object : objects())
     {
-        if (object->spriteAnimated && deltaTime > 0.0f)
+        if (object->runtimeHidden)
+            continue;
+        // VFX emitters share the per-object elapsed clock with sprite
+        // animations. The editor passes zero delta while stopped or paused,
+        // so procedural effects only advance during scene preview/play.
+        if (((object->spriteAnimated && object->animationClips.empty()) ||
+             !object->vfxPreset.empty()) && deltaTime > 0.0f)
             object->animationElapsed += deltaTime;
+        if (vfxLibrary != nullptr && vfxRenderer && !object->vfxPreset.empty())
+        {
+            if (const VFX::Preset *preset = vfxLibrary->find(object->vfxPreset))
+            {
+                vfxRenderer->draw(projection * view, *object, *preset, object->animationElapsed);
+                continue;
+            }
+        }
         GameObject properties = Prefabs::resolved_properties(scene(), *object);
+        if (!properties.animationClips.empty())
+        {
+            const auto activeClip = std::find_if(properties.animationClips.begin(), properties.animationClips.end(),
+                                                 [&](const SpriteAnimationClip &clip)
+                                                 { return clip.name == properties.currentAnimation; });
+            if (activeClip != properties.animationClips.end() && !activeClip->assetId.empty())
+                properties.texture = activeClip->assetId;
+        }
         auto texture = ResourceManager::Textures.find(properties.texture);
         if (texture != ResourceManager::Textures.end())
             spriteRenderer->DrawSprite(texture->second, properties);
+    }
+    for (const RuntimeProjectileVisual &visual : runtimeProjectiles)
+    {
+        GameObject projectile(visual.size, visual.position);
+        projectile.colour = visual.tint;
+        const auto texture = ResourceManager::Textures.find(visual.spriteAssetId);
+        if (!visual.spriteAssetId.empty() && texture != ResourceManager::Textures.end())
+            spriteRenderer->DrawSprite(texture->second, projectile);
+        else
+            spriteRenderer->DrawSolidSprite(projectile);
+    }
+    for (auto effect = transientVfx.begin(); effect != transientVfx.end();)
+    {
+        if (deltaTime > 0.0f)
+            effect->elapsed += deltaTime;
+        if (effect->elapsed >= 0.9f)
+        {
+            effect = transientVfx.erase(effect);
+            continue;
+        }
+        if (vfxLibrary != nullptr && vfxRenderer)
+        {
+            if (const VFX::Preset *preset = vfxLibrary->find(effect->preset))
+            {
+                const float multiplier = std::max(0.1f, preset->size) * 1.5f;
+                const glm::vec3 size(std::max(24.0f, effect->scale.x * multiplier),
+                                     std::max(24.0f, effect->scale.y * multiplier), 0.0f);
+                GameObject instance(size,
+                    glm::vec3(effect->position.x - size.x * 0.5f,
+                              effect->position.y - size.y * 0.5f, effect->position.z));
+                vfxRenderer->draw(projection * view, instance, *preset, effect->elapsed);
+            }
+        }
+        ++effect;
     }
     glEnable(GL_DEPTH_TEST);
     glEnable(GL_CULL_FACE);

@@ -59,6 +59,15 @@ void Maker3D::add_model_instance(const std::string &assetId, glm::vec3 instanceP
     add_game_object(std::move(object));
 }
 
+void Maker3D::add_vfx_instance(const VFX::Preset &preset, glm::vec3 instancePosition)
+{
+    const float side = std::max(0.1f, preset.size);
+    auto object = std::make_unique<GameObject>(glm::vec3(side), instancePosition);
+    object->name = preset.name;
+    object->vfxPreset = preset.name;
+    add_game_object(std::move(object));
+}
+
 void Maker3D::select_model_from_viewport_point(glm::vec2 normalizedPoint, float aspect)
 {
     if (objects().empty() || aspect <= 0.0f)
@@ -144,8 +153,11 @@ void Maker3D::draw_hitbox_overlays(float x, float y, float width, float height)
     MakerScene::draw_hitbox_overlays(x, y, width, height, view, projection, false);
 }
 
-void Maker3D::show(float deltaTime, bool allowMouseLook)
+void Maker3D::show(float deltaTime, bool allowMouseLook, float effectDeltaTime,
+                   bool allowCameraNavigation)
 {
+    if (effectDeltaTime < 0.0f)
+        effectDeltaTime = deltaTime;
     glDisable(GL_CULL_FACE);
     glEnable(GL_DEPTH_TEST);
 
@@ -190,21 +202,16 @@ void Maker3D::show(float deltaTime, bool allowMouseLook)
         0,
         cos(horizontalAngle - 3.14f / 2.0f));
 
-    if (glfwGetKey(window, GLFW_KEY_W) == GLFW_PRESS)
+    if (allowCameraNavigation)
     {
-        position += direction * deltaTime * speed;
-    }
-    if (glfwGetKey(window, GLFW_KEY_S) == GLFW_PRESS)
-    {
-        position -= direction * deltaTime * speed;
-    }
-    if (glfwGetKey(window, GLFW_KEY_A) == GLFW_PRESS)
-    {
-        position += right * deltaTime * speed;
-    }
-    if (glfwGetKey(window, GLFW_KEY_D) == GLFW_PRESS)
-    {
-        position -= right * deltaTime * speed;
+        if (glfwGetKey(window, GLFW_KEY_W) == GLFW_PRESS)
+            position += direction * deltaTime * speed;
+        if (glfwGetKey(window, GLFW_KEY_S) == GLFW_PRESS)
+            position -= direction * deltaTime * speed;
+        if (glfwGetKey(window, GLFW_KEY_A) == GLFW_PRESS)
+            position -= right * deltaTime * speed;
+        if (glfwGetKey(window, GLFW_KEY_D) == GLFW_PRESS)
+            position += right * deltaTime * speed;
     }
 
     glm::vec3 up = glm::cross(right, direction);
@@ -235,6 +242,9 @@ void Maker3D::show(float deltaTime, bool allowMouseLook)
     gridShader.setVector3f("CameraPosition", position);
     gridMesh.draw();
 
+    if (vfxLibrary != nullptr && !vfxRenderer)
+        vfxRenderer = std::make_unique<VFX::Renderer>(ResourceManager::getShader("vfx"));
+
     Shader shader = ResourceManager::getShader("cube");
     shader.use();
     glm::vec3 lightPosition(4.0f, 4.0f, 4.0f);
@@ -244,6 +254,17 @@ void Maker3D::show(float deltaTime, bool allowMouseLook)
 
     for (const auto &object : objects())
     {
+        if (object->runtimeHidden)
+            continue;
+        if (!object->vfxPreset.empty() && effectDeltaTime > 0.0f)
+            object->animationElapsed += effectDeltaTime;
+        if (vfxLibrary != nullptr && vfxRenderer && !object->vfxPreset.empty())
+        {
+            if (const VFX::Preset *preset = vfxLibrary->find(object->vfxPreset))
+                vfxRenderer->draw_billboard(viewProjection, *object, *preset,
+                                            object->animationElapsed, right, up);
+        }
+
         const GameObject properties = Prefabs::resolved_properties(scene(), *object);
         const auto meshIt = ResourceManager::Meshes.find(properties.assetId);
         if (meshIt == ResourceManager::Meshes.end())
@@ -259,6 +280,52 @@ void Maker3D::show(float deltaTime, bool allowMouseLook)
         shader.setMatrix4("MVP", viewProjection * instanceModel);
         shader.setMatrix4("Model", instanceModel);
         meshIt->second.draw();
+    }
+    if (!runtimeProjectiles.empty())
+    {
+        static Mesh projectileCube(
+            std::vector<float>{
+                -0.5f,-0.5f,-0.5f,  0.5f,-0.5f,-0.5f,  0.5f, 0.5f,-0.5f, -0.5f, 0.5f,-0.5f,
+                -0.5f,-0.5f, 0.5f,  0.5f,-0.5f, 0.5f,  0.5f, 0.5f, 0.5f, -0.5f, 0.5f, 0.5f},
+            std::vector<unsigned int>{
+                0,2,1, 0,3,2, 4,5,6, 4,6,7, 0,1,5, 0,5,4,
+                3,7,6, 3,6,2, 0,4,7, 0,7,3, 1,2,6, 1,6,5});
+        Shader projectileShader = ResourceManager::getShader("projectile");
+        projectileShader.use();
+        glDisable(GL_CULL_FACE);
+        for (const RuntimeProjectileVisual &visual : runtimeProjectiles)
+        {
+            const glm::mat4 model = glm::translate(glm::mat4(1.0f), visual.position) *
+                                    glm::scale(glm::mat4(1.0f), visual.size);
+            projectileShader.setMatrix4("MVP", viewProjection * model);
+            projectileShader.setVector4f("Tint", visual.tint);
+            projectileCube.draw();
+        }
+        glEnable(GL_CULL_FACE);
+    }
+    for (auto effect = transientVfx.begin(); effect != transientVfx.end();)
+    {
+        if (effectDeltaTime > 0.0f)
+            effect->elapsed += effectDeltaTime;
+        if (effect->elapsed >= 0.9f)
+        {
+            effect = transientVfx.erase(effect);
+            continue;
+        }
+        if (vfxLibrary != nullptr && vfxRenderer)
+        {
+            if (const VFX::Preset *preset = vfxLibrary->find(effect->preset))
+            {
+                const float multiplier = std::max(0.1f, preset->size) * 1.5f;
+                GameObject instance(glm::vec3(std::max(0.5f, effect->scale.x * multiplier),
+                                              std::max(0.5f, effect->scale.y * multiplier),
+                                              std::max(0.5f, effect->scale.z * multiplier)),
+                                    effect->position);
+                vfxRenderer->draw_billboard(viewProjection, instance, *preset,
+                                            effect->elapsed, right, up);
+            }
+        }
+        ++effect;
     }
     glDisable(GL_DEPTH_TEST);
     glEnable(GL_CULL_FACE);
