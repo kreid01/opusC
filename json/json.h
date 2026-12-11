@@ -75,6 +75,11 @@ public:
                     auto object = std::make_unique<GameObject>(
                         readVec3("scale", glm::vec3(1.0f)),
                         readVec3("position", glm::vec3(0.0f)));
+                    object->objectId = item.value("objectId", object->objectId);
+                    object->parentId = item.value("parentId", std::string{});
+                    object->scriptName = item.value("scriptName", std::string{});
+                    object->overrideAppearance = item.value("overrideAppearance", false);
+                    object->overridePhysics = item.value("overridePhysics", false);
                     object->name = item.value("name", std::string{});
                     object->assetId = item.value("assetId", std::string{});
                     object->texture = item.value("texture", std::string{});
@@ -85,6 +90,24 @@ public:
                     object->showhitbox = item.value("showhitbox", false);
                     object->gravity = item.value("gravity", false);
                     object->rigidBody = item.value("rigidBody", false);
+                    object->useSpriteUV = item.value("useSpriteUV", false);
+                    object->spriteAnimated = item.value("spriteAnimated", false);
+                    object->animationFrameWidth = item.value("animationFrameWidth", 0);
+                    object->animationFrameHeight = item.value("animationFrameHeight", 0);
+                    object->animationFrameCount = item.value("animationFrameCount", 1);
+                    object->animationStartFrame = item.value("animationStartFrame", 0);
+                    object->animationColumns = item.value("animationColumns", 1);
+                    object->animationMargin = item.value("animationMargin", 0);
+                    object->animationSpacing = item.value("animationSpacing", 0);
+                    object->animationFPS = item.value("animationFPS", 8.0f);
+                    object->animationLoop = item.value("animationLoop", true);
+                    if (item.contains("spriteUV") && item["spriteUV"].is_array() && item["spriteUV"].size() >= 4)
+                    {
+                        object->spriteUV = glm::vec4(item["spriteUV"][0].get<float>(),
+                                                     item["spriteUV"][1].get<float>(),
+                                                     item["spriteUV"][2].get<float>(),
+                                                     item["spriteUV"][3].get<float>());
+                    }
                     if (item.contains("hitbox") && item["hitbox"].is_array() && item["hitbox"].size() >= 4)
                     {
                         object->hitbox = glm::vec4(item["hitbox"][0].get<float>(),
@@ -100,6 +123,43 @@ public:
                                                    item["colour"][3].get<float>());
                     }
                     scene.objects.push_back(std::move(object));
+                }
+                if (data.contains("ui") && data["ui"].is_array())
+                {
+                    for (const auto &item : data["ui"])
+                    {
+                        if (!item.is_object())
+                            continue;
+                        UIElement element;
+                        element.id = item.value("id", std::string{});
+                        element.name = item.value("name", std::string("UI Element"));
+                        element.type = ui_element_type_from_name(item.value("type", std::string("text")));
+                        element.text = item.value("text", std::string{});
+                        element.assetId = item.value("assetId", std::string{});
+                        auto readVec2 = [&](const char *key, glm::vec2 fallback)
+                        {
+                            if (!item.contains(key) || !item[key].is_array() || item[key].size() < 2)
+                                return fallback;
+                            return glm::vec2(item[key][0].get<float>(), item[key][1].get<float>());
+                        };
+                        auto readVec4 = [&](const char *key, glm::vec4 fallback)
+                        {
+                            if (!item.contains(key) || !item[key].is_array() || item[key].size() < 4)
+                                return fallback;
+                            return glm::vec4(item[key][0].get<float>(), item[key][1].get<float>(),
+                                             item[key][2].get<float>(), item[key][3].get<float>());
+                        };
+                        element.position = readVec2("position", element.position);
+                        element.size = readVec2("size", element.size);
+                        element.color = readVec4("color", element.color);
+                        element.textColor = readVec4("textColor", element.textColor);
+                        element.fontSize = item.value("fontSize", element.fontSize);
+                        element.zOrder = item.value("zOrder", element.zOrder);
+                        element.visible = item.value("visible", element.visible);
+                        element.enabled = item.value("enabled", element.enabled);
+                        element.clickable = item.value("clickable", element.clickable);
+                        scene.uiElements.push_back(std::move(element));
+                    }
                 }
                 scenes.push_back(std::move(scene));
             }
@@ -146,6 +206,11 @@ public:
         for (const auto &object : scene.objects)
         {
             data["objects"].push_back({
+                {"objectId", object->objectId},
+                {"parentId", object->parentId},
+                {"scriptName", object->scriptName},
+                {"overrideAppearance", object->overrideAppearance},
+                {"overridePhysics", object->overridePhysics},
                 {"name", object->name},
                 {"assetId", object->assetId},
                 {"texture", object->texture},
@@ -159,7 +224,38 @@ public:
                 {"hitbox", {object->hitbox.x, object->hitbox.y, object->hitbox.z, object->hitbox.w}},
                 {"showhitbox", object->showhitbox},
                 {"gravity", object->gravity},
-                {"rigidBody", object->rigidBody}});
+                {"rigidBody", object->rigidBody},
+                {"spriteUV", {object->spriteUV.x, object->spriteUV.y, object->spriteUV.z, object->spriteUV.w}},
+                {"useSpriteUV", object->useSpriteUV},
+                {"spriteAnimated", object->spriteAnimated},
+                {"animationFrameWidth", object->animationFrameWidth},
+                {"animationFrameHeight", object->animationFrameHeight},
+                {"animationFrameCount", object->animationFrameCount},
+                {"animationStartFrame", object->animationStartFrame},
+                {"animationColumns", object->animationColumns},
+                {"animationMargin", object->animationMargin},
+                {"animationSpacing", object->animationSpacing},
+                {"animationFPS", object->animationFPS},
+                {"animationLoop", object->animationLoop}});
+        }
+        data["ui"] = json::array();
+        for (const UIElement &element : scene.uiElements)
+        {
+            data["ui"].push_back({
+                {"id", element.id},
+                {"name", element.name},
+                {"type", ui_element_type_name(element.type)},
+                {"text", element.text},
+                {"assetId", element.assetId},
+                {"position", {element.position.x, element.position.y}},
+                {"size", {element.size.x, element.size.y}},
+                {"color", {element.color.r, element.color.g, element.color.b, element.color.a}},
+                {"textColor", {element.textColor.r, element.textColor.g, element.textColor.b, element.textColor.a}},
+                {"fontSize", element.fontSize},
+                {"zOrder", element.zOrder},
+                {"visible", element.visible},
+                {"enabled", element.enabled},
+                {"clickable", element.clickable}});
         }
 
         const std::filesystem::path temporaryPath = destination.string() + ".tmp";

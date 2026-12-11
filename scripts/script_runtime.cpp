@@ -1,5 +1,9 @@
 #include "script_runtime.h"
 #include "logger.h"
+#include "prefab.h"
+#include "audio.h"
+#include "ui_canvas.h"
+#include "script_api.h"
 #include <cstdlib>
 #include <fstream>
 #include <limits>
@@ -21,17 +25,57 @@ namespace Scripts
     namespace
     {
         using UpdateFunction = void (*)(GameObject *, float);
+        using UpdateFunctionWithApi = void (*)(GameObject *, float, const OpusScriptAPI *);
 
         struct LoadedScript
         {
             void *handle = nullptr;
             UpdateFunction update = nullptr;
+            UpdateFunctionWithApi updateWithApi = nullptr;
             std::filesystem::file_time_type sourceTime{};
             std::filesystem::file_time_type headerTime{};
         };
 
         std::unordered_map<std::string, LoadedScript> loadedScripts;
         std::size_t buildId = 0;
+
+        bool script_play_sound(const char *path)
+        {
+            return path != nullptr && Audio::play_sound(path);
+        }
+
+        bool script_play_music(const char *path, bool loop)
+        {
+            return path != nullptr && Audio::play_music(path, loop);
+        }
+
+        void script_stop_music()
+        {
+            Audio::stop_music();
+        }
+
+        void script_set_music_volume(float volume)
+        {
+            Audio::set_music_volume(volume);
+        }
+
+        void script_set_master_volume(float volume)
+        {
+            Audio::set_master_volume(volume);
+        }
+
+        bool script_ui_was_clicked(const char *elementId)
+        {
+            return elementId != nullptr && GameUI::was_clicked(elementId);
+        }
+
+        const OpusScriptAPI scriptApi{
+            script_play_sound,
+            script_play_music,
+            script_stop_music,
+            script_set_music_volume,
+            script_set_master_volume,
+            script_ui_was_clicked};
 
         void close_library(void *handle)
         {
@@ -59,6 +103,15 @@ namespace Scripts
             return reinterpret_cast<UpdateFunction>(GetProcAddress(static_cast<HMODULE>(handle), "opus_object_update"));
 #else
             return reinterpret_cast<UpdateFunction>(dlsym(handle, "opus_object_update"));
+#endif
+        }
+
+        UpdateFunctionWithApi find_update_function_with_api(void *handle)
+        {
+#if defined(_WIN32)
+            return reinterpret_cast<UpdateFunctionWithApi>(GetProcAddress(static_cast<HMODULE>(handle), "opus_object_update_with_api"));
+#else
+            return reinterpret_cast<UpdateFunctionWithApi>(dlsym(handle, "opus_object_update_with_api"));
 #endif
         }
 
@@ -195,14 +248,15 @@ namespace Scripts
                 return current == loadedScripts.end() ? nullptr : &current->second;
             }
             UpdateFunction update = find_update_function(handle);
-            if (update == nullptr)
+            UpdateFunctionWithApi updateWithApi = find_update_function_with_api(handle);
+            if (update == nullptr && updateWithApi == nullptr)
             {
                 close_library(handle);
-                Logger::log("Script '" + objectName + "' must export opus_object_update(GameObject*, float).");
+                Logger::log("Script '" + objectName + "' must export opus_object_update or opus_object_update_with_api.");
                 return current == loadedScripts.end() ? nullptr : &current->second;
             }
 
-            LoadedScript replacement{handle, update, sourceTime, headerTime};
+            LoadedScript replacement{handle, update, updateWithApi, sourceTime, headerTime};
             if (current != loadedScripts.end())
             {
                 close_library(current->second.handle);
@@ -230,9 +284,14 @@ namespace Scripts
         {
             if (object == nullptr)
                 continue;
-            LoadedScript *script = get_script(object->name, scriptsDirectory);
-            if (script != nullptr && script->update != nullptr)
-                script->update(object.get(), deltaTime);
+            LoadedScript *script = get_script(Prefabs::resolved_script_name(scene, *object), scriptsDirectory);
+            if (script != nullptr)
+            {
+                if (script->updateWithApi != nullptr)
+                    script->updateWithApi(object.get(), deltaTime, &scriptApi);
+                else if (script->update != nullptr)
+                    script->update(object.get(), deltaTime);
+            }
         }
     }
 

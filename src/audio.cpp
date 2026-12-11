@@ -1,2 +1,1 @@
-#define MINIAUDIO_IMPLEMENTATION
-#include "miniaudio.h"
+// The miniaudio implementation now lives in audio/audio.cpp.

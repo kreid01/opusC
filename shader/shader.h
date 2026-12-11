@@ -50,6 +50,16 @@ public:
             value.z);
     }
 
+    void setVector4f(const std::string &name, const glm::vec4 &value)
+    {
+        glUniform4f(
+            glGetUniformLocation(_id, name.c_str()),
+            value.x,
+            value.y,
+            value.z,
+            value.w);
+    }
+
     void setBool(const std::string &name, bool val)
     {
         glUniform1i(glGetUniformLocation(_id, name.c_str()), (int)val);

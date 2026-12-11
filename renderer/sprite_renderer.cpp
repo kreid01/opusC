@@ -4,6 +4,8 @@
 #include "sprite_renderer.h"
 #include "resource_manager.h"
 #include "object.h"
+#include <algorithm>
+#include <cmath>
 
 SpriteRenderer::SpriteRenderer(Shader &shader)
     : shader(shader), quadVAO(0)
@@ -51,6 +53,30 @@ void SpriteRenderer::DrawSprite(Texture2D &texture, GameObject &object)
     this->shader.setMatrix4("model", model);
     this->shader.setBool("flipX", object.flipped);
     this->shader.setVector3f("spriteColor", object.colour);
+
+    glm::vec4 uv = object.useSpriteUV ? object.spriteUV : glm::vec4(0.0f, 0.0f, 1.0f, 1.0f);
+    if (object.spriteAnimated && object.animationFrameWidth > 0 && object.animationFrameHeight > 0 &&
+        texture.Width > 0 && texture.Height > 0)
+    {
+        const int columns = std::max(1, object.animationColumns);
+        const int frameCount = std::max(1, object.animationFrameCount);
+        int frame = static_cast<int>(std::floor(std::max(0.0f, object.animationElapsed) *
+                                                std::max(0.0f, object.animationFPS)));
+        frame = object.animationLoop ? frame % frameCount : std::min(frame, frameCount - 1);
+        const int absoluteFrame = std::max(0, object.animationStartFrame) + frame;
+        const int frameColumn = absoluteFrame % columns;
+        const int frameRow = absoluteFrame / columns;
+        const float left = static_cast<float>(object.animationMargin + frameColumn *
+                                              (object.animationFrameWidth + object.animationSpacing)) /
+                           static_cast<float>(texture.Width);
+        const float top = static_cast<float>(object.animationMargin + frameRow *
+                                             (object.animationFrameHeight + object.animationSpacing)) /
+                          static_cast<float>(texture.Height);
+        uv = glm::vec4(left, top,
+                       static_cast<float>(object.animationFrameWidth) / static_cast<float>(texture.Width),
+                       static_cast<float>(object.animationFrameHeight) / static_cast<float>(texture.Height));
+    }
+    this->shader.setVector4f("spriteUV", uv);
 
     glActiveTexture(GL_TEXTURE0);
     texture.Bind();

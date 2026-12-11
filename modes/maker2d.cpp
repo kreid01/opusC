@@ -1,4 +1,5 @@
 #include "maker2d.h"
+#include "prefab.h"
 #include "resource_manager.h"
 #include "sprite_renderer.h"
 #include <glm/gtc/matrix_transform.hpp>
@@ -94,7 +95,7 @@ void Maker2D::draw_hitbox_overlays(float x, float y, float width, float height)
     MakerScene::draw_hitbox_overlays(x, y, width, height, view, projection, true);
 }
 
-void Maker2D::show(float)
+void Maker2D::show(float deltaTime)
 {
     glfwSetScrollCallback(window, maker2d_scroll_callback);
     glDisable(GL_CULL_FACE);
@@ -177,9 +178,12 @@ void Maker2D::show(float)
     spriteRenderer->SetProjection(projection * view);
     for (auto &object : objects())
     {
-        auto texture = ResourceManager::Textures.find(object->texture);
+        if (object->spriteAnimated && deltaTime > 0.0f)
+            object->animationElapsed += deltaTime;
+        GameObject properties = Prefabs::resolved_properties(scene(), *object);
+        auto texture = ResourceManager::Textures.find(properties.texture);
         if (texture != ResourceManager::Textures.end())
-            spriteRenderer->DrawSprite(texture->second, *object);
+            spriteRenderer->DrawSprite(texture->second, properties);
     }
     glEnable(GL_DEPTH_TEST);
     glEnable(GL_CULL_FACE);

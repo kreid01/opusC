@@ -1,4 +1,5 @@
 #include "maker3d.h"
+#include "prefab.h"
 #include "resource_manager.h"
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/glm.hpp>
@@ -243,7 +244,8 @@ void Maker3D::show(float deltaTime, bool allowMouseLook)
 
     for (const auto &object : objects())
     {
-        const auto meshIt = ResourceManager::Meshes.find(object->assetId);
+        const GameObject properties = Prefabs::resolved_properties(scene(), *object);
+        const auto meshIt = ResourceManager::Meshes.find(properties.assetId);
         if (meshIt == ResourceManager::Meshes.end())
             continue;
 

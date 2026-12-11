@@ -1,4 +1,5 @@
 #include "physics.h"
+#include "prefab.h"
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -15,22 +16,22 @@ namespace Physics
             for (const auto &objectPointer : scene.objects)
             {
                 GameObject &object = *objectPointer;
-                if (!object.gravity)
+                if (!Prefabs::resolved_properties(scene, object).gravity)
                     continue;
 
-                const Bounds2D previousBounds = hitbox_bounds_2d(object);
+                const Bounds2D previousBounds = hitbox_bounds_2d(scene, object);
                 object.velocity.y += Gravity2D * deltaTime;
                 object._position.y += object.velocity.y * deltaTime;
-                const Bounds2D currentBounds = hitbox_bounds_2d(object);
+                const Bounds2D currentBounds = hitbox_bounds_2d(scene, object);
 
                 float contactY = std::numeric_limits<float>::max();
                 for (const auto &otherPointer : scene.objects)
                 {
                     const GameObject &other = *otherPointer;
-                    if (&other == &object || !other.rigidBody)
+                    if (&other == &object || !Prefabs::resolved_properties(scene, other).rigidBody)
                         continue;
 
-                    const Bounds2D otherBounds = hitbox_bounds_2d(other);
+                    const Bounds2D otherBounds = hitbox_bounds_2d(scene, other);
                     const bool crossedSurface = previousBounds.max.y <= otherBounds.min.y + 0.5f &&
                                                 currentBounds.max.y >= otherBounds.min.y;
                     if (overlaps_x(currentBounds, otherBounds) && object.velocity.y >= 0.0f && crossedSurface)
@@ -50,22 +51,22 @@ namespace Physics
             for (const auto &objectPointer : scene.objects)
             {
                 GameObject &object = *objectPointer;
-                if (!object.gravity)
+                if (!Prefabs::resolved_properties(scene, object).gravity)
                     continue;
 
-                const Bounds3D previousBounds = hitbox_bounds_3d(object);
+                const Bounds3D previousBounds = hitbox_bounds_3d(scene, object);
                 object.velocity.y -= Gravity3D * deltaTime;
                 object._position.y += object.velocity.y * deltaTime;
-                const Bounds3D currentBounds = hitbox_bounds_3d(object);
+                const Bounds3D currentBounds = hitbox_bounds_3d(scene, object);
 
                 float contactY = -std::numeric_limits<float>::max();
                 for (const auto &otherPointer : scene.objects)
                 {
                     const GameObject &other = *otherPointer;
-                    if (&other == &object || !other.rigidBody)
+                    if (&other == &object || !Prefabs::resolved_properties(scene, other).rigidBody)
                         continue;
 
-                    const Bounds3D otherBounds = hitbox_bounds_3d(other);
+                    const Bounds3D otherBounds = hitbox_bounds_3d(scene, other);
                     const bool crossedSurface = previousBounds.min.y >= otherBounds.max.y - 0.01f &&
                                                 currentBounds.min.y <= otherBounds.max.y;
                     if (overlaps_xz(currentBounds, otherBounds) &&
@@ -84,18 +85,20 @@ namespace Physics
         }
     }
 
-    Bounds2D hitbox_bounds_2d(const GameObject &object)
+    Bounds2D hitbox_bounds_2d(const Scene &scene, const GameObject &object)
     {
-        const glm::vec2 center(object._position.x + object._scale.x * 0.5f + object.hitbox.x,
-                               object._position.y + object._scale.y * 0.5f + object.hitbox.y);
-        const glm::vec2 halfExtent = glm::abs(glm::vec2(object._scale)) * std::abs(object.hitbox.w);
+        const GameObject properties = Prefabs::resolved_properties(scene, object);
+        const glm::vec2 center(object._position.x + object._scale.x * 0.5f + properties.hitbox.x,
+                               object._position.y + object._scale.y * 0.5f + properties.hitbox.y);
+        const glm::vec2 halfExtent = glm::abs(glm::vec2(object._scale)) * std::abs(properties.hitbox.w);
         return {center - halfExtent, center + halfExtent};
     }
 
-    Bounds3D hitbox_bounds_3d(const GameObject &object)
+    Bounds3D hitbox_bounds_3d(const Scene &scene, const GameObject &object)
     {
-        const glm::vec3 center = object._position + glm::vec3(object.hitbox);
-        const glm::vec3 halfExtent = glm::abs(object._scale) * std::abs(object.hitbox.w);
+        const GameObject properties = Prefabs::resolved_properties(scene, object);
+        const glm::vec3 center = object._position + glm::vec3(properties.hitbox);
+        const glm::vec3 halfExtent = glm::abs(object._scale) * std::abs(properties.hitbox.w);
         return {center - halfExtent, center + halfExtent};
     }
 
@@ -129,7 +132,7 @@ namespace Physics
         snapshot.objects.clear();
         snapshot.objects.reserve(scene.objects.size());
         for (const auto &object : scene.objects)
-            snapshot.objects.push_back({object.get(), object->_position, object->velocity});
+            snapshot.objects.push_back({object.get(), object->_position, object->velocity, object->animationElapsed});
     }
 
     void restore_scene(Scene &scene, SceneSnapshot &snapshot)
@@ -142,6 +145,7 @@ namespace Physics
                     continue;
                 state.object->_position = state.position;
                 state.object->velocity = state.velocity;
+                state.object->animationElapsed = state.animationElapsed;
             }
         }
         snapshot.objects.clear();

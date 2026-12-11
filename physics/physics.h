@@ -24,6 +24,7 @@ namespace Physics
         GameObject *object = nullptr;
         glm::vec3 position{0.0f};
         glm::vec3 velocity{0.0f};
+        float animationElapsed = 0.0f;
     };
 
     struct SceneSnapshot
@@ -32,8 +33,8 @@ namespace Physics
         std::vector<ObjectState> objects;
     };
 
-    Bounds2D hitbox_bounds_2d(const GameObject &object);
-    Bounds3D hitbox_bounds_3d(const GameObject &object);
+    Bounds2D hitbox_bounds_2d(const Scene &scene, const GameObject &object);
+    Bounds3D hitbox_bounds_3d(const Scene &scene, const GameObject &object);
     bool overlaps(const Bounds2D &left, const Bounds2D &right);
     bool overlaps(const Bounds3D &left, const Bounds3D &right);
     bool overlaps_x(const Bounds2D &left, const Bounds2D &right);

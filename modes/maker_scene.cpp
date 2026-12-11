@@ -1,4 +1,5 @@
 #include "maker_scene.h"
+#include "prefab.h"
 #include <imgui.h>
 #include <ImGuizmo.h>
 #include <glm/gtc/matrix_transform.hpp>
@@ -18,6 +19,51 @@ void MakerScene::delete_game_object(int index)
     if (index < 0 || index >= static_cast<int>(objects().size()))
         return;
 
+    const std::string removedObjectId = objects()[index]->objectId;
+    const std::string replacementParentId = objects()[index]->parentId;
+    const bool parentOverridesAppearance = objects()[index]->overrideAppearance;
+    const bool parentOverridesPhysics = objects()[index]->overridePhysics;
+    for (const auto &object : objects())
+    {
+        if (object->parentId == removedObjectId)
+        {
+            const GameObject inherited = Prefabs::resolved_properties(scene(), *object);
+            if (!object->overrideAppearance &&
+                (replacementParentId.empty() || parentOverridesAppearance))
+            {
+                object->assetId = inherited.assetId;
+                object->texture = inherited.texture;
+                object->colour = inherited.colour;
+                object->flipped = inherited.flipped;
+                object->spriteUV = inherited.spriteUV;
+                object->useSpriteUV = inherited.useSpriteUV;
+                object->spriteAnimated = inherited.spriteAnimated;
+                object->animationFrameWidth = inherited.animationFrameWidth;
+                object->animationFrameHeight = inherited.animationFrameHeight;
+                object->animationFrameCount = inherited.animationFrameCount;
+                object->animationStartFrame = inherited.animationStartFrame;
+                object->animationColumns = inherited.animationColumns;
+                object->animationMargin = inherited.animationMargin;
+                object->animationSpacing = inherited.animationSpacing;
+                object->animationFPS = inherited.animationFPS;
+                object->animationLoop = inherited.animationLoop;
+                object->animationElapsed = inherited.animationElapsed;
+                object->overrideAppearance = true;
+            }
+            if (!object->overridePhysics && (replacementParentId.empty() || parentOverridesPhysics))
+            {
+                object->hitbox = inherited.hitbox;
+                object->showhitbox = inherited.showhitbox;
+                object->gravity = inherited.gravity;
+                object->rigidBody = inherited.rigidBody;
+                object->overridePhysics = true;
+            }
+            if (object->scriptName.empty())
+                object->scriptName = Prefabs::resolved_script_name(scene(), *object);
+            object->parentId = replacementParentId;
+            scene().dirty = true;
+        }
+    }
     objects().erase(objects().begin() + index);
     scene().dirty = true;
     if (objects().empty())
@@ -128,10 +174,11 @@ void MakerScene::draw_hitbox_overlays(float x, float y, float width, float heigh
     for (const auto &objectPointer : objects())
     {
         const GameObject &object = *objectPointer;
-        if (!object.showhitbox)
+        const GameObject properties = Prefabs::resolved_properties(scene(), object);
+        if (!properties.showhitbox)
             continue;
 
-        const float sizeMultiplier = std::abs(object.hitbox.w);
+        const float sizeMultiplier = std::abs(properties.hitbox.w);
         if (sizeMultiplier <= 0.0001f)
             continue;
 
@@ -143,7 +190,7 @@ void MakerScene::draw_hitbox_overlays(float x, float y, float width, float heigh
             glm::mat4 transform(1.0f);
             transform = glm::translate(transform, center);
             transform = glm::rotate(transform, glm::radians(object.rotate), glm::vec3(0.0f, 0.0f, 1.0f));
-            transform = glm::translate(transform, glm::vec3(object.hitbox));
+            transform = glm::translate(transform, glm::vec3(properties.hitbox));
             transform = glm::scale(transform, glm::vec3(
                 std::abs(object._scale.x) * sizeMultiplier,
                 std::abs(object._scale.y) * sizeMultiplier,
@@ -173,7 +220,7 @@ void MakerScene::draw_hitbox_overlays(float x, float y, float width, float heigh
         transform = glm::rotate(transform, object.rotation3D.x, glm::vec3(1.0f, 0.0f, 0.0f));
         transform = glm::rotate(transform, object.rotation3D.y, glm::vec3(0.0f, 1.0f, 0.0f));
         transform = glm::rotate(transform, object.rotation3D.z, glm::vec3(0.0f, 0.0f, 1.0f));
-        transform = glm::translate(transform, glm::vec3(object.hitbox));
+        transform = glm::translate(transform, glm::vec3(properties.hitbox));
         transform = glm::scale(transform, glm::abs(object._scale) * sizeMultiplier);
 
         const glm::vec3 localCorners[] = {

@@ -42,7 +42,12 @@ add_executable(opusC
     modes/maker2d.cpp
     scenes/scenes.cpp
     physics/physics.cpp
+    prefabs/prefab.cpp
+    sprite_tools/sprite_sheet_editor.cpp
+    ui/ui_canvas.cpp
+    ui/editor_ui.cpp
     scripts/script_runtime.cpp
+    audio/audio.cpp
     resource_manager/resource_manager.cpp
     renderer/sprite_renderer.cpp
     logger/logger.cpp
@@ -57,6 +62,10 @@ target_include_directories(opusC PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/modes
     ${CMAKE_CURRENT_SOURCE_DIR}/scenes
     ${CMAKE_CURRENT_SOURCE_DIR}/physics
+    ${CMAKE_CURRENT_SOURCE_DIR}/prefabs
+    ${CMAKE_CURRENT_SOURCE_DIR}/sprite_tools
+    ${CMAKE_CURRENT_SOURCE_DIR}/ui
+    ${CMAKE_CURRENT_SOURCE_DIR}/audio
     ${CMAKE_CURRENT_SOURCE_DIR}/scripts
     ${CMAKE_CURRENT_SOURCE_DIR}/texture
     ${CMAKE_CURRENT_SOURCE_DIR}/resource_manager

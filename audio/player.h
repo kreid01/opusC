@@ -1,13 +1,14 @@
 #pragma once
-#include "miniaudio.h"
-#include "string"
-
-extern ma_engine engine;
+#include "audio.h"
 
 class AudioPlayer
 {
-    void play_sound(std::string location)
+public:
+    static bool play_sound(const std::filesystem::path &location) { return Audio::play_sound(location); }
+    static bool play_music(const std::filesystem::path &location, bool loop = true)
     {
-        ma_engine_play_sound(&engine, location.c_str(), NULL);
+        return Audio::play_music(location, loop);
     }
+    static void stop_music() { Audio::stop_music(); }
+    static void set_music_volume(float volume) { Audio::set_music_volume(volume); }
 };
