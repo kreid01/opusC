@@ -1,70 +1,69 @@
+#pragma once
+
 #include <nlohmann/json.hpp>
 #include <fstream>
+#include <stdexcept>
+#include <string>
+#include <utility>
+#include <vector>
 
 using json = nlohmann::json;
 
-struct BrickLayer
+struct ModelAssetEntry
 {
-    int layer;
-    int health;
-    glm::vec4 colour;
-    std::vector<int> skipped;
+    std::string id;
+    std::string name;
+    std::string path;
+    bool loaded = false;
+    std::string error;
 };
 
 class Json
 {
 public:
-    static void export_bricks_json(std::vector<BrickLayer> brickLayer)
+    static std::vector<ModelAssetEntry> load_model_assets(const std::string &filePath = "assets.json")
     {
-        json data;
+        std::ifstream file(filePath);
+        if (!file.is_open())
+            return {};
 
-        for (const BrickLayer &brick : brickLayer)
+        json data = json::parse(file);
+        std::vector<ModelAssetEntry> assets;
+
+        if (!data.contains("models") || !data["models"].is_array())
+            return assets;
+
+        for (const auto &item : data["models"])
         {
-            data["level_1"].push_back({{"layer", brick.layer},
-                                       {"health", brick.health},
-                                       {"colour", {brick.colour.r, brick.colour.g, brick.colour.b, brick.colour.a}},
-                                       {"skipped", brick.skipped}});
-
-            data["level_2"].push_back({{"layer", brick.layer},
-                                       {"health", brick.health},
-                                       {"colour", {brick.colour.r, brick.colour.g, brick.colour.b, brick.colour.a}},
-                                       {"skipped", brick.skipped}});
+            ModelAssetEntry asset;
+            asset.id = item.value("id", std::string{});
+            asset.name = item.value("name", std::string{});
+            asset.path = item.value("path", std::string{});
+            if (!asset.id.empty() && !asset.path.empty())
+                assets.push_back(std::move(asset));
         }
 
-        std::ofstream file("breakout.json");
+        return assets;
+    }
+
+    static void save_model_assets(
+        const std::vector<ModelAssetEntry> &assets,
+        const std::string &filePath = "assets.json")
+    {
+        json data;
+        data["models"] = json::array();
+        for (const ModelAssetEntry &asset : assets)
+        {
+            data["models"].push_back({
+                {"id", asset.id},
+                {"name", asset.name},
+                {"path", asset.path}});
+        }
+
+        std::ofstream file(filePath, std::ios::trunc);
+        if (!file.is_open())
+            throw std::runtime_error("Could not write " + filePath);
         file << data.dump(4);
     }
 
-    static std::vector<BrickLayer> load_bricks_level(int level)
-    {
-        std::ifstream file("breakout.json");
-
-        if (!file.is_open())
-            throw std::runtime_error("Could not open breakout.json");
-
-        json data = json::parse(file);
-
-        std::vector<BrickLayer> bricks;
-        std::string level_string = "level_" + std::to_string(level);
-
-        for (const auto &brick : data[level_string])
-        {
-            BrickLayer layer;
-
-            layer.layer = brick["layer"];
-            layer.health = brick["health"];
-
-            layer.colour = glm::vec4(
-                brick["colour"][0],
-                brick["colour"][1],
-                brick["colour"][2],
-                brick["colour"][3]);
-
-            layer.skipped = brick["skipped"].get<std::vector<int>>();
-
-            bricks.push_back(layer);
-        }
-
-        return bricks;
-    }
 };

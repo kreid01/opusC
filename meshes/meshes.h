@@ -8,6 +8,8 @@
 #include <cstdio>
 #include <cstring>
 #include <string>
+#include <fstream>
+#include <sstream>
 
 inline bool loadOBJ(
     const char *path,
@@ -15,93 +17,163 @@ inline bool loadOBJ(
     std::vector<glm::vec2> &out_uvs,
     std::vector<glm::vec3> &out_normals)
 {
-    std::vector<unsigned int> vertexIndices, uvIndices, normalIndices;
+    struct FaceVertex
+    {
+        int vertex = 0;
+        int uv = 0;
+        int normal = 0;
+    };
+
     std::vector<glm::vec3> temp_vertices;
     std::vector<glm::vec2> temp_uvs;
     std::vector<glm::vec3> temp_normals;
 
-    FILE *file = fopen(path, "r");
-    if (file == NULL)
+    out_vertices.clear();
+    out_uvs.clear();
+    out_normals.clear();
+
+    std::ifstream file(path);
+    if (!file.is_open())
     {
-        printf("Impossible to open the file !\n");
+        std::cerr << "Impossible to open OBJ file: " << path << std::endl;
         return false;
     }
 
-    while (1)
+    auto resolveIndex = [](int index, size_t count, size_t &resolved)
     {
-        char lineHeader[128];
-        int res = fscanf(file, "%s", lineHeader);
-        if (res == EOF)
-            break;
-        else
+        if (index == 0)
+            return false;
+        const long long candidate = index > 0
+                                       ? static_cast<long long>(index) - 1
+                                       : static_cast<long long>(count) + index;
+        if (candidate < 0 || candidate >= static_cast<long long>(count))
+            return false;
+        resolved = static_cast<size_t>(candidate);
+        return true;
+    };
+
+    std::string line;
+    while (std::getline(file, line))
+    {
+        std::istringstream lineStream(line);
+        std::string header;
+        lineStream >> header;
+
+        if (header.empty() || header[0] == '#')
+            continue;
+
+        if (header == "v")
         {
-            if (strcmp(lineHeader, "v") == 0)
+            glm::vec3 vertex;
+            if (!(lineStream >> vertex.x >> vertex.y >> vertex.z))
+                return false;
+            temp_vertices.push_back(vertex);
+        }
+        else if (header == "vn")
+        {
+            glm::vec3 normal;
+            if (!(lineStream >> normal.x >> normal.y >> normal.z))
+                return false;
+            temp_normals.push_back(normal);
+        }
+        else if (header == "vt")
+        {
+            glm::vec2 uv;
+            if (!(lineStream >> uv.x >> uv.y))
+                return false;
+            temp_uvs.push_back(uv);
+        }
+        else if (header == "f")
+        {
+            std::vector<FaceVertex> face;
+            std::string token;
+            while (lineStream >> token)
             {
-                glm::vec3 vertex;
-                fscanf(file, "%f %f %f\n", &vertex.x, &vertex.y, &vertex.z);
-                temp_vertices.push_back(vertex);
-            }
-            else if (strcmp(lineHeader, "vn") == 0)
-            {
-                glm::vec3 normal;
-                fscanf(file, "%f %f %f\n", &normal.x, &normal.y, &normal.z);
-                temp_normals.push_back(normal);
-            }
-            else if (strcmp(lineHeader, "vt") == 0)
-            {
-                glm::vec2 uv;
-                fscanf(file, "%f %f\n", &uv.x, &uv.y);
-                temp_uvs.push_back(uv);
-            }
-            else if (strcmp(lineHeader, "f") == 0)
-            {
-                unsigned int vertexIndex[3], uvIndex[3], normalIndex[3];
-                int matches = fscanf(file, "%u/%u/%u %u/%u/%u %u/%u/%u\n",
-                                     &vertexIndex[0], &uvIndex[0], &normalIndex[0],
-                                     &vertexIndex[1], &uvIndex[1], &normalIndex[1],
-                                     &vertexIndex[2], &uvIndex[2], &normalIndex[2]);
-                if (matches != 9)
+                if (token[0] == '#')
+                    break;
+
+                FaceVertex index;
+                const size_t firstSlash = token.find('/');
+                const size_t secondSlash = firstSlash == std::string::npos
+                                               ? std::string::npos
+                                               : token.find('/', firstSlash + 1);
+                try
                 {
-                    printf("File can't be read by our simple parser : ( Try exporting with other options\n");
-                    fclose(file);
+                    index.vertex = std::stoi(token.substr(0, firstSlash));
+                    if (firstSlash != std::string::npos && secondSlash != firstSlash + 1)
+                        index.uv = std::stoi(token.substr(firstSlash + 1,
+                                                           secondSlash == std::string::npos
+                                                               ? std::string::npos
+                                                               : secondSlash - firstSlash - 1));
+                    if (secondSlash != std::string::npos && secondSlash + 1 < token.size())
+                        index.normal = std::stoi(token.substr(secondSlash + 1));
+                }
+                catch (const std::exception &)
+                {
                     return false;
                 }
-                vertexIndices.push_back(vertexIndex[0]);
-                vertexIndices.push_back(vertexIndex[1]);
-                vertexIndices.push_back(vertexIndex[2]);
-                uvIndices.push_back(uvIndex[0]);
-                uvIndices.push_back(uvIndex[1]);
-                uvIndices.push_back(uvIndex[2]);
-                normalIndices.push_back(normalIndex[0]);
-                normalIndices.push_back(normalIndex[1]);
-                normalIndices.push_back(normalIndex[2]);
+                face.push_back(index);
+            }
+
+            if (face.size() < 3)
+                return false;
+
+            for (size_t corner = 1; corner + 1 < face.size(); ++corner)
+            {
+                const FaceVertex triangle[] = {face[0], face[corner], face[corner + 1]};
+                glm::vec3 positions[3];
+                glm::vec3 triangleNormals[3];
+                glm::vec2 triangleUvs[3]{};
+                bool hasAllNormals = true;
+
+                for (int i = 0; i < 3; ++i)
+                {
+                    size_t vertexIndex = 0;
+                    if (!resolveIndex(triangle[i].vertex, temp_vertices.size(), vertexIndex))
+                        return false;
+                    positions[i] = temp_vertices[vertexIndex];
+
+                    if (triangle[i].uv != 0)
+                    {
+                        size_t uvIndex = 0;
+                        if (!resolveIndex(triangle[i].uv, temp_uvs.size(), uvIndex))
+                            return false;
+                        triangleUvs[i] = temp_uvs[uvIndex];
+                    }
+
+                    if (triangle[i].normal != 0)
+                    {
+                        size_t normalIndex = 0;
+                        if (!resolveIndex(triangle[i].normal, temp_normals.size(), normalIndex))
+                            return false;
+                        triangleNormals[i] = glm::normalize(temp_normals[normalIndex]);
+                    }
+                    else
+                    {
+                        hasAllNormals = false;
+                    }
+                }
+
+                if (!hasAllNormals)
+                {
+                    const glm::vec3 faceNormal = glm::normalize(glm::cross(
+                        positions[1] - positions[0], positions[2] - positions[0]));
+                    triangleNormals[0] = faceNormal;
+                    triangleNormals[1] = faceNormal;
+                    triangleNormals[2] = faceNormal;
+                }
+
+                for (int i = 0; i < 3; ++i)
+                {
+                    out_vertices.push_back(positions[i]);
+                    out_uvs.push_back(triangleUvs[i]);
+                    out_normals.push_back(triangleNormals[i]);
+                }
             }
         }
     }
 
-    for (unsigned int i = 0; i < vertexIndices.size(); i++)
-    {
-        unsigned int vertexIndex = vertexIndices[i];
-        glm::vec3 vertex = temp_vertices[vertexIndex - 1];
-        out_vertices.push_back(vertex);
-    }
-
-    for (unsigned int i = 0; i < uvIndices.size(); i++)
-    {
-        unsigned int uvIndex = uvIndices[i];
-        glm::vec2 uv = temp_uvs[uvIndex - 1];
-        out_uvs.push_back(uv);
-    }
-
-    for (unsigned int i = 0; i < normalIndices.size(); i++)
-    {
-        unsigned int normalsIndex = normalIndices[i];
-        glm::vec3 normal = temp_normals[normalsIndex - 1];
-        out_normals.push_back(normal);
-    }
-
-    fclose(file);
-    return true;
+    return !out_vertices.empty();
 }
 
 class Mesh

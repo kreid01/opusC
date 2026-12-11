@@ -18,6 +18,8 @@ public:
     std::optional<Mesh> mesh;
     std::string texture;
     std::string name;
+    std::string assetId;
+    glm::vec3 rotation3D{0.0f};
 
     bool pacing = false;
     float pacing_perimeter;

@@ -2,8 +2,17 @@
 
 #include "resource_manager.h"
 #include <ranges>
+#include <fstream>
+#include <stdexcept>
+#include <nlohmann/json.hpp>
 
-#include "json.h"
+struct BrickLayer
+{
+    int layer;
+    int health;
+    glm::vec4 colour;
+    std::vector<int> skipped;
+};
 
 class Colours
 {
@@ -73,12 +82,47 @@ private:
 
     void export_level(std::vector<BrickLayer> brickLayers)
     {
-        Json().export_bricks_json(brickLayers);
+        nlohmann::json data;
+        for (const BrickLayer &brick : brickLayers)
+        {
+            const nlohmann::json entry = {{"layer", brick.layer},
+                                           {"health", brick.health},
+                                           {"colour", {brick.colour.r, brick.colour.g, brick.colour.b, brick.colour.a}},
+                                           {"skipped", brick.skipped}};
+            data["level_1"].push_back(entry);
+            data["level_2"].push_back(entry);
+        }
+
+        std::ofstream file("breakout.json");
+        if (!file.is_open())
+            throw std::runtime_error("Could not write breakout.json");
+        file << data.dump(4);
     }
 
     std::vector<BrickLayer> load_level()
     {
-        return Json().load_bricks_level(1);
+        std::ifstream file("breakout.json");
+        if (!file.is_open())
+            throw std::runtime_error("Could not open breakout.json");
+
+        const nlohmann::json data = nlohmann::json::parse(file);
+        const std::string levelKey = "level_1";
+        std::vector<BrickLayer> bricks;
+        if (!data.contains(levelKey) || !data[levelKey].is_array())
+            return bricks;
+
+        for (const auto &entry : data[levelKey])
+        {
+            BrickLayer brick;
+            brick.layer = entry.at("layer").get<int>();
+            brick.health = entry.at("health").get<int>();
+            const auto &colour = entry.at("colour");
+            brick.colour = glm::vec4(colour.at(0).get<float>(), colour.at(1).get<float>(),
+                                     colour.at(2).get<float>(), colour.at(3).get<float>());
+            brick.skipped = entry.at("skipped").get<std::vector<int>>();
+            bricks.push_back(std::move(brick));
+        }
+        return bricks;
     }
 
     void add_lives(Mesh mesh, int lives)

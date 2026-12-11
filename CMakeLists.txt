@@ -22,6 +22,15 @@ target_include_directories(glad PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/include
 )
 
+# ImGuizmo (vendored from CedricGuillemet/ImGuizmo; uses the project's ImGui build)
+add_library(imguizmo STATIC
+    external/imguizmo_vendor/ImGuizmo.cpp
+)
+target_include_directories(imguizmo PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}/external/imguizmo_vendor
+    ${CMAKE_CURRENT_SOURCE_DIR}/external/imgui
+)
+
 # ImGui
 set(IMGUI_DIR ${CMAKE_CURRENT_SOURCE_DIR}/external/imgui)
 
@@ -81,6 +90,7 @@ file(COPY ${CMAKE_CURRENT_SOURCE_DIR}/assets
 # Linking
 target_link_libraries(opusC PRIVATE
     glad
+    imguizmo
     glfw
     glm::glm
 )

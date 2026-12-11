@@ -26,8 +26,6 @@ void pacing(GameObject &object)
 
 void Platformer::play(float deltaTime, PlayerController controller)
 {
-    Logger::log(std::to_string(deltaTime));
-
     for (auto &object : objects)
     {
         Texture2D texture = ResourceManager::getTexture(object->texture.c_str());
