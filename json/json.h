@@ -78,10 +78,13 @@ public:
                     object->name = item.value("name", std::string{});
                     object->assetId = item.value("assetId", std::string{});
                     object->texture = item.value("texture", std::string{});
+                    object->velocity = readVec3("velocity", glm::vec3(0.0f));
                     object->rotation3D = readVec3("rotation3D", glm::vec3(0.0f));
                     object->rotate = item.value("rotation", 0.0f);
                     object->flipped = item.value("flipped", false);
                     object->showhitbox = item.value("showhitbox", false);
+                    object->gravity = item.value("gravity", false);
+                    object->rigidBody = item.value("rigidBody", false);
                     if (item.contains("hitbox") && item["hitbox"].is_array() && item["hitbox"].size() >= 4)
                     {
                         object->hitbox = glm::vec4(item["hitbox"][0].get<float>(),
@@ -148,12 +151,15 @@ public:
                 {"texture", object->texture},
                 {"position", {object->_position.x, object->_position.y, object->_position.z}},
                 {"scale", {object->_scale.x, object->_scale.y, object->_scale.z}},
+                {"velocity", {object->velocity.x, object->velocity.y, object->velocity.z}},
                 {"rotation3D", {object->rotation3D.x, object->rotation3D.y, object->rotation3D.z}},
                 {"rotation", object->rotate},
                 {"colour", {object->colour.r, object->colour.g, object->colour.b, object->colour.a}},
                 {"flipped", object->flipped},
                 {"hitbox", {object->hitbox.x, object->hitbox.y, object->hitbox.z, object->hitbox.w}},
-                {"showhitbox", object->showhitbox}});
+                {"showhitbox", object->showhitbox},
+                {"gravity", object->gravity},
+                {"rigidBody", object->rigidBody}});
         }
 
         const std::filesystem::path temporaryPath = destination.string() + ".tmp";

@@ -41,6 +41,8 @@ add_executable(opusC
     modes/maker3d.cpp
     modes/maker2d.cpp
     scenes/scenes.cpp
+    physics/physics.cpp
+    scripts/script_runtime.cpp
     resource_manager/resource_manager.cpp
     renderer/sprite_renderer.cpp
     logger/logger.cpp
@@ -54,6 +56,8 @@ target_include_directories(opusC PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/object
     ${CMAKE_CURRENT_SOURCE_DIR}/modes
     ${CMAKE_CURRENT_SOURCE_DIR}/scenes
+    ${CMAKE_CURRENT_SOURCE_DIR}/physics
+    ${CMAKE_CURRENT_SOURCE_DIR}/scripts
     ${CMAKE_CURRENT_SOURCE_DIR}/texture
     ${CMAKE_CURRENT_SOURCE_DIR}/resource_manager
     ${CMAKE_CURRENT_SOURCE_DIR}/logger
@@ -98,4 +102,8 @@ find_package(nlohmann_json REQUIRED)
 
 target_link_libraries(opusC PRIVATE nlohmann_json::nlohmann_json)
 
-target_compile_definitions(opusC PRIVATE GL_SILENCE_DEPRECATION)
+target_compile_definitions(opusC PRIVATE
+    GL_SILENCE_DEPRECATION
+    "OPUSC_SCRIPT_COMPILER=\"${CMAKE_CXX_COMPILER}\""
+)
+target_link_libraries(opusC PRIVATE ${CMAKE_DL_LIBS})

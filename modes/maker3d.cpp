@@ -143,14 +143,15 @@ void Maker3D::draw_hitbox_overlays(float x, float y, float width, float height)
     MakerScene::draw_hitbox_overlays(x, y, width, height, view, projection, false);
 }
 
-void Maker3D::show(float deltaTime)
+void Maker3D::show(float deltaTime, bool allowMouseLook)
 {
     glDisable(GL_CULL_FACE);
     glEnable(GL_DEPTH_TEST);
 
     glfwSetScrollCallback(window, scroll_callback);
 
-    const bool looking = glfwGetMouseButton(window, GLFW_MOUSE_BUTTON_RIGHT) == GLFW_PRESS;
+    const bool looking = allowMouseLook &&
+                         glfwGetMouseButton(window, GLFW_MOUSE_BUTTON_RIGHT) == GLFW_PRESS;
     if (looking)
     {
         glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_HIDDEN);

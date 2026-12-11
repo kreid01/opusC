@@ -30,6 +30,8 @@
 #include "scenes.h"
 #include "logger.h"
 #include "json.h"
+#include "physics.h"
+#include "script_runtime.h"
 
 double timeElapsed = glfwGetTime();
 float deltaTime = 0;
@@ -44,6 +46,14 @@ enum class PreviewState
 };
 
 PreviewState previewState = PreviewState::Editing;
+
+struct SceneObjectDragPayload
+{
+    int sceneIndex;
+    int objectIndex;
+};
+
+Physics::SceneSnapshot previewSnapshot;
 
 GLFWwindow *window;
 
@@ -372,7 +382,7 @@ bool preview_button(const char *id, const char *tooltip, bool selected, int icon
 
 bool draw_object_properties(GameObject &object, Modes::Mode currentMode)
 {
-    bool changed = ImGui::InputText("Name", &object.name);
+    bool changed = false;
     if (currentMode == Modes::Mode::Maker2D)
     {
         const auto currentAsset = std::find_if(assets.begin(), assets.end(),
@@ -403,6 +413,8 @@ bool draw_object_properties(GameObject &object, Modes::Mode currentMode)
         if (ImGui::IsItemHovered())
             ImGui::SetTooltip("Local XYZ offset and size multiplier; 0.5 matches the object's scale.");
         changed |= ImGui::Checkbox("Show Hitbox", &object.showhitbox);
+        changed |= ImGui::Checkbox("Rigid Body", &object.rigidBody);
+        changed |= ImGui::Checkbox("Gravity", &object.gravity);
         changed |= ImGui::InputFloat2("Scale", &object._scale.x);
         changed |= ImGui::InputFloat2("Position", &object._position.x);
         changed |= ImGui::InputFloat("Rotation", &object.rotate);
@@ -413,6 +425,8 @@ bool draw_object_properties(GameObject &object, Modes::Mode currentMode)
         if (ImGui::IsItemHovered())
             ImGui::SetTooltip("Local XYZ offset and size multiplier; 0.5 matches the object's scale.");
         changed |= ImGui::Checkbox("Show Hitbox", &object.showhitbox);
+        changed |= ImGui::Checkbox("Rigid Body", &object.rigidBody);
+        changed |= ImGui::Checkbox("Gravity", &object.gravity);
         changed |= ImGui::InputFloat3("Scale", &object._scale.x);
         changed |= ImGui::InputFloat3("Position", &object._position.x);
         if (currentMode == Modes::Mode::Maker3D)
@@ -474,6 +488,18 @@ void update_game_fbo(int width, int height)
 
 void editor_ui(Maker3D &maker3d, Maker2D &maker2d, Scenes &scenes)
 {
+    enum class RenameTarget
+    {
+        None,
+        Scene,
+        Object
+    };
+    static RenameTarget renameTarget = RenameTarget::None;
+    static int renameSceneIndex = -1;
+    static int renameObjectIndex = -1;
+    static std::string renameBuffer;
+    static bool focusRenameInput = false;
+    bool openRenameModal = false;
     maker3d.set_scene(&scenes.current());
     maker2d.set_scene(&scenes.current());
     MakerScene *activeMaker = mode == Modes::Mode::Maker3D
@@ -545,7 +571,21 @@ void editor_ui(Maker3D &maker3d, Maker2D &maker2d, Scenes &scenes)
                 const ImGuiTreeNodeFlags sceneFlags = ImGuiTreeNodeFlags_OpenOnArrow |
                                                       ImGuiTreeNodeFlags_OpenOnDoubleClick |
                                                       (sceneSelected ? ImGuiTreeNodeFlags_Selected | ImGuiTreeNodeFlags_DefaultOpen : 0);
-                const bool sceneOpen = ImGui::TreeNodeEx("##SceneNode", sceneFlags, "%s", scene.name.c_str());
+                const bool sceneOpen = ImGui::TreeNodeEx("##SceneNode", sceneFlags, "%s",
+                                                         scene.name.c_str());
+                if (ImGui::BeginPopupContextItem("SceneContextMenu"))
+                {
+                    if (ImGui::MenuItem("Rename"))
+                    {
+                        renameTarget = RenameTarget::Scene;
+                        renameSceneIndex = static_cast<int>(sceneIndex);
+                        renameObjectIndex = -1;
+                        renameBuffer = scene.name;
+                        focusRenameInput = true;
+                        openRenameModal = true;
+                    }
+                    ImGui::EndPopup();
+                }
                 if (ImGui::IsItemClicked())
                 {
                     scenes.select(sceneIndex);
@@ -567,9 +607,6 @@ void editor_ui(Maker3D &maker3d, Maker2D &maker2d, Scenes &scenes)
 
                 if (sceneOpen)
                 {
-                    if (ImGui::InputText("Name", &scene.name))
-                        scene.dirty = true;
-
                     if (ImGui::TreeNodeEx("Scene Hierarchy", ImGuiTreeNodeFlags_DefaultOpen))
                     {
                         if (scene.objects.empty())
@@ -578,6 +615,8 @@ void editor_ui(Maker3D &maker3d, Maker2D &maker2d, Scenes &scenes)
                         }
                         else
                         {
+                            int reorderFrom = -1;
+                            int reorderTo = -1;
                             for (int objectIndex = 0; objectIndex < static_cast<int>(scene.objects.size()); ++objectIndex)
                             {
                                 ImGui::PushID(objectIndex);
@@ -592,12 +631,45 @@ void editor_ui(Maker3D &maker3d, Maker2D &maker2d, Scenes &scenes)
                                                                             : 0);
                                 const bool objectOpen = ImGui::TreeNodeEx("##ObjectNode", objectFlags,
                                                                           "%s", objectName.c_str());
+                                if (ImGui::BeginPopupContextItem("ObjectContextMenu"))
+                                {
+                                    if (ImGui::MenuItem("Rename"))
+                                    {
+                                        renameTarget = RenameTarget::Object;
+                                        renameSceneIndex = static_cast<int>(sceneIndex);
+                                        renameObjectIndex = objectIndex;
+                                        renameBuffer = objectName;
+                                        focusRenameInput = true;
+                                        openRenameModal = true;
+                                    }
+                                    ImGui::EndPopup();
+                                }
                                 if (ImGui::IsItemClicked())
                                 {
                                     scenes.select(sceneIndex);
                                     maker3d.set_scene(&scenes.current());
                                     maker2d.set_scene(&scenes.current());
                                     scene.selectedObject = objectIndex;
+                                }
+                                if (ImGui::BeginDragDropSource())
+                                {
+                                    const SceneObjectDragPayload payload{static_cast<int>(sceneIndex), objectIndex};
+                                    ImGui::SetDragDropPayload("SCENE_OBJECT", &payload, sizeof(payload));
+                                    ImGui::TextUnformatted(objectName.c_str());
+                                    ImGui::EndDragDropSource();
+                                }
+                                if (ImGui::BeginDragDropTarget())
+                                {
+                                    if (const ImGuiPayload *payload = ImGui::AcceptDragDropPayload("SCENE_OBJECT"))
+                                    {
+                                        const auto *dragged = static_cast<const SceneObjectDragPayload *>(payload->Data);
+                                        if (dragged->sceneIndex == static_cast<int>(sceneIndex))
+                                        {
+                                            reorderFrom = dragged->objectIndex;
+                                            reorderTo = objectIndex;
+                                        }
+                                    }
+                                    ImGui::EndDragDropTarget();
                                 }
                                 ImGui::SameLine(0.0f, 6.0f);
                                 const bool deleteObject = ImGui::SmallButton("X");
@@ -620,6 +692,24 @@ void editor_ui(Maker3D &maker3d, Maker2D &maker2d, Scenes &scenes)
                                     ImGui::TreePop();
                                 }
                                 ImGui::PopID();
+                            }
+
+                            if (reorderFrom >= 0 && reorderTo >= 0 && reorderFrom != reorderTo &&
+                                reorderFrom < static_cast<int>(scene.objects.size()) &&
+                                reorderTo < static_cast<int>(scene.objects.size()))
+                            {
+                                const int selected = scene.selectedObject;
+                                auto movedObject = std::move(scene.objects[reorderFrom]);
+                                scene.objects.erase(scene.objects.begin() + reorderFrom);
+                                scene.objects.insert(scene.objects.begin() + reorderTo, std::move(movedObject));
+
+                                if (selected == reorderFrom)
+                                    scene.selectedObject = reorderTo;
+                                else if (reorderFrom < selected && selected <= reorderTo)
+                                    scene.selectedObject = selected - 1;
+                                else if (reorderTo <= selected && selected < reorderFrom)
+                                    scene.selectedObject = selected + 1;
+                                scene.dirty = true;
                             }
                         }
 
@@ -668,6 +758,59 @@ void editor_ui(Maker3D &maker3d, Maker2D &maker2d, Scenes &scenes)
                 maker3d.set_scene(&scenes.current());
                 maker2d.set_scene(&scenes.current());
             }
+        }
+        if (openRenameModal)
+        {
+            const char *modalTitle = renameTarget == RenameTarget::Scene
+                                         ? "Rename Scene###RenameItemModal"
+                                         : "Rename Object###RenameItemModal";
+            ImGui::OpenPopup(modalTitle);
+        }
+        const char *modalTitle = renameTarget == RenameTarget::Scene
+                                     ? "Rename Scene###RenameItemModal"
+                                     : "Rename Object###RenameItemModal";
+        if (renameTarget != RenameTarget::None &&
+            ImGui::BeginPopupModal(modalTitle, nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+        {
+            ImGui::TextUnformatted(renameTarget == RenameTarget::Scene ? "Enter a scene name:" : "Enter an object name:");
+            ImGui::SetNextItemWidth(280.0f);
+            if (focusRenameInput)
+            {
+                ImGui::SetKeyboardFocusHere();
+                focusRenameInput = false;
+            }
+            ImGui::InputText("##RenameValue", &renameBuffer);
+
+            const bool canSave = !renameBuffer.empty() && renameSceneIndex >= 0 &&
+                                 renameSceneIndex < static_cast<int>(scenes.size());
+            ImGui::BeginDisabled(!canSave);
+            if (ImGui::Button("Save", ImVec2(100.0f, 0.0f)))
+            {
+                Scene &targetScene = scenes.at(static_cast<std::size_t>(renameSceneIndex));
+                if (renameTarget == RenameTarget::Scene)
+                {
+                    targetScene.name = renameBuffer;
+                }
+                else if (renameObjectIndex >= 0 && renameObjectIndex < static_cast<int>(targetScene.objects.size()))
+                {
+                    targetScene.objects[renameObjectIndex]->name = renameBuffer;
+                }
+                targetScene.dirty = true;
+                renameTarget = RenameTarget::None;
+                renameSceneIndex = -1;
+                renameObjectIndex = -1;
+                ImGui::CloseCurrentPopup();
+            }
+            ImGui::EndDisabled();
+            ImGui::SameLine();
+            if (ImGui::Button("Cancel", ImVec2(100.0f, 0.0f)))
+            {
+                renameTarget = RenameTarget::None;
+                renameSceneIndex = -1;
+                renameObjectIndex = -1;
+                ImGui::CloseCurrentPopup();
+            }
+            ImGui::EndPopup();
         }
         ImGui::EndDisabled();
     }
@@ -719,7 +862,11 @@ void editor_ui(Maker3D &maker3d, Maker2D &maker2d, Scenes &scenes)
 
         ImGui::SameLine(0.0f, 12.0f);
         if (preview_button("##PlayPreview", "Play scene preview", previewState == PreviewState::Playing, 0))
+        {
+            if (previewState == PreviewState::Editing)
+                Physics::capture_scene(scenes.current(), previewSnapshot);
             previewState = PreviewState::Playing;
+        }
         ImGui::SameLine(0.0f, 3.0f);
         if (preview_button("##PausePreview", "Pause or resume scene preview", previewState == PreviewState::Paused, 1))
         {
@@ -730,7 +877,10 @@ void editor_ui(Maker3D &maker3d, Maker2D &maker2d, Scenes &scenes)
         }
         ImGui::SameLine(0.0f, 3.0f);
         if (preview_button("##ResetPreview", "Stop preview and return to editing", false, 2))
+        {
+            Physics::restore_scene(scenes.current(), previewSnapshot);
             previewState = PreviewState::Editing;
+        }
         if (previewState != PreviewState::Editing)
         {
             ImGui::SameLine(0.0f, 8.0f);
@@ -738,7 +888,17 @@ void editor_ui(Maker3D &maker3d, Maker2D &maker2d, Scenes &scenes)
         }
         ImGui::Separator();
 
+        if (previewState == PreviewState::Playing)
+        {
+            Scripts::update_scene(scenes.current(), deltaTime, project_root_dir() / "scripts");
+            Physics::step_scene(scenes.current(), mode, deltaTime);
+        }
+
         ImVec2 avail = ImGui::GetContentRegionAvail();
+        const ImVec2 imageMin = ImGui::GetCursorScreenPos();
+        const ImVec2 mousePosition = ImGui::GetMousePos();
+        const bool overViewport = mousePosition.x >= imageMin.x && mousePosition.x <= imageMin.x + avail.x &&
+                                  mousePosition.y >= imageMin.y && mousePosition.y <= imageMin.y + avail.y;
         float scale = ImGui::GetIO().DisplayFramebufferScale.x; // Important for Mac Retina!
         int texW = (int)(avail.x * scale);
         int texH = (int)(avail.y * scale);
@@ -752,7 +912,8 @@ void editor_ui(Maker3D &maker3d, Maker2D &maker2d, Scenes &scenes)
             clear();
 
             if (mode == Modes::Mode::Maker3D)
-                maker3d.show(deltaTime);
+                maker3d.show(deltaTime, overViewport &&
+                                           !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId));
             else
                 maker2d.show(deltaTime);
 
@@ -761,7 +922,6 @@ void editor_ui(Maker3D &maker3d, Maker2D &maker2d, Scenes &scenes)
             glfwGetFramebufferSize(window, &fbW, &fbH);
             glViewport(0, 0, fbW, fbH);
 
-            const ImVec2 imageMin = ImGui::GetCursorScreenPos();
             ImGui::Image((ImTextureID)(intptr_t)gameTexture, avail, ImVec2(0, 1), ImVec2(1, 0));
 
             if (previewState == PreviewState::Editing && ImGui::BeginDragDropTarget())
@@ -817,8 +977,6 @@ void editor_ui(Maker3D &maker3d, Maker2D &maker2d, Scenes &scenes)
                 maker2d.draw_hitbox_overlays(imageMin.x, imageMin.y, avail.x, avail.y);
 
             const ImVec2 mouse = ImGui::GetMousePos();
-            const bool overViewport = mouse.x >= imageMin.x && mouse.x <= imageMin.x + avail.x &&
-                                      mouse.y >= imageMin.y && mouse.y <= imageMin.y + avail.y;
             if (previewState == PreviewState::Editing && overViewport &&
                 ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !ImGuizmo::IsOver())
             {
@@ -1045,6 +1203,7 @@ void main_loop()
         process_model_drops();
         tick(maker3d, maker2d, scenes);
     }
+    Scripts::unload_all();
 }
 
 void clean_up()

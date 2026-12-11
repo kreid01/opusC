@@ -12,7 +12,7 @@ public:
     float speed = 3.0f;
     float mouseSpeed = 0.02f;
     bool mouseInitialized = false;
-    void show(float deltaTime);
+    void show(float deltaTime, bool allowMouseLook);
     glm::vec3 world_position_from_viewport_point(glm::vec2 normalizedPoint, float aspect) const;
     void add_model_instance(const std::string &assetId, glm::vec3 position);
     void select_model_from_viewport_point(glm::vec2 normalizedPoint, float aspect);
