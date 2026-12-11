@@ -37,12 +37,10 @@ set(IMGUI_DIR ${CMAKE_CURRENT_SOURCE_DIR}/external/imgui)
 # Executable
 add_executable(opusC
     main.cpp
-    src/audio.cpp
-    games/pong.cpp
-    games/breakout.cpp
-    games/flappy.cpp
-    games/platform.cpp
-    games/sandbox.cpp
+    modes/maker_scene.cpp
+    modes/maker3d.cpp
+    modes/maker2d.cpp
+    scenes/scenes.cpp
     resource_manager/resource_manager.cpp
     renderer/sprite_renderer.cpp
     logger/logger.cpp
@@ -54,12 +52,12 @@ target_include_directories(opusC PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/shader
     ${CMAKE_CURRENT_SOURCE_DIR}/json
     ${CMAKE_CURRENT_SOURCE_DIR}/object
-    ${CMAKE_CURRENT_SOURCE_DIR}/games
+    ${CMAKE_CURRENT_SOURCE_DIR}/modes
+    ${CMAKE_CURRENT_SOURCE_DIR}/scenes
     ${CMAKE_CURRENT_SOURCE_DIR}/texture
     ${CMAKE_CURRENT_SOURCE_DIR}/resource_manager
     ${CMAKE_CURRENT_SOURCE_DIR}/logger
     ${CMAKE_CURRENT_SOURCE_DIR}/handlers
-    ${CMAKE_CURRENT_SOURCE_DIR}/enums
     ${CMAKE_CURRENT_SOURCE_DIR}/renderer
     ${CMAKE_CURRENT_SOURCE_DIR}/external/miniaudio
     ${CMAKE_CURRENT_SOURCE_DIR}/external/stb

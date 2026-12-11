@@ -8,6 +8,7 @@ namespace Enums
         Breakout,
         Flappy,
         Platform,
-        Sandbox,
+        Maker3D,
+        Maker2D,
     };
 }

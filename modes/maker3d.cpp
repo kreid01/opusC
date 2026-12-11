@@ -1,10 +1,7 @@
-#include "sandbox.h"
+#include "maker3d.h"
 #include "resource_manager.h"
 #include <glm/gtc/matrix_transform.hpp>
-#include <glm/gtc/type_ptr.hpp>
 #include <glm/glm.hpp>
-#include <imgui.h>
-#include <ImGuizmo.h>
 #include <glad/glad.h>
 #include <GLFW/glfw3.h>
 #include <algorithm>
@@ -20,7 +17,7 @@ void scroll_callback(GLFWwindow *window, double xoffset, double yoffset)
     mouseWheel += static_cast<float>(yoffset);
 }
 
-glm::vec3 Sandbox::world_position_from_viewport_point(glm::vec2 normalizedPoint, float aspect) const
+glm::vec3 Maker3D::world_position_from_viewport_point(glm::vec2 normalizedPoint, float aspect) const
 {
     const glm::vec3 direction(
         cos(verticalAngle) * sin(horizontalAngle),
@@ -53,18 +50,17 @@ glm::vec3 Sandbox::world_position_from_viewport_point(glm::vec2 normalizedPoint,
     return position + rayDirection * distance + glm::vec3(0.0f, 1.0f, 0.0f);
 }
 
-void Sandbox::add_model_instance(const std::string &assetId, glm::vec3 instancePosition)
+void Maker3D::add_model_instance(const std::string &assetId, glm::vec3 instancePosition)
 {
-    auto object = std::make_unique<GameObject>(glm::vec3(1.0f), instancePosition, glm::vec3(0.0f));
+    auto object = std::make_unique<GameObject>(glm::vec3(1.0f), instancePosition);
     object->assetId = assetId;
     object->name = assetId;
-    gameObjects.push_back(std::move(object));
-    selectedInstance = static_cast<int>(gameObjects.size()) - 1;
+    add_game_object(std::move(object));
 }
 
-void Sandbox::select_model_from_viewport_point(glm::vec2 normalizedPoint, float aspect)
+void Maker3D::select_model_from_viewport_point(glm::vec2 normalizedPoint, float aspect)
 {
-    if (gameObjects.empty() || aspect <= 0.0f)
+    if (objects().empty() || aspect <= 0.0f)
         return;
 
     const glm::vec3 direction(
@@ -85,9 +81,9 @@ void Sandbox::select_model_from_viewport_point(glm::vec2 normalizedPoint, float 
 
     int nearest = -1;
     float nearestDistance = std::numeric_limits<float>::max();
-    for (int i = 0; i < static_cast<int>(gameObjects.size()); ++i)
+    for (int i = 0; i < static_cast<int>(objects().size()); ++i)
     {
-        const auto &object = gameObjects[i];
+        const auto &object = objects()[i];
         const glm::vec3 offset = position - object->_position;
         const float largestScale = std::max({std::abs(object->_scale.x), std::abs(object->_scale.y),
                                              std::abs(object->_scale.z)});
@@ -104,13 +100,12 @@ void Sandbox::select_model_from_viewport_point(glm::vec2 normalizedPoint, float 
             nearestDistance = distance;
         }
     }
-    selectedInstance = nearest;
+    selected_object() = nearest;
 }
 
-void Sandbox::manipulate_selected_model(float x, float y, float width, float height)
+void Maker3D::manipulate_selected_model(float x, float y, float width, float height)
 {
-    if (selectedInstance < 0 || selectedInstance >= static_cast<int>(gameObjects.size()) ||
-        width <= 0.0f || height <= 0.0f)
+    if (width <= 0.0f || height <= 0.0f)
         return;
 
     const glm::vec3 direction(
@@ -125,43 +120,30 @@ void Sandbox::manipulate_selected_model(float x, float y, float width, float hei
     const glm::mat4 view = glm::lookAt(position, position + direction, up);
     const float fov = glm::clamp(initialFoV - 5.0f * mouseWheel, 1.0f, 90.0f);
     const glm::mat4 projection = glm::perspective(glm::radians(fov), width / height, 0.1f, 100.0f);
-
-    GameObject &object = *gameObjects[selectedInstance];
-    glm::mat4 model(1.0f);
-    model = glm::translate(model, object._position);
-    model = glm::rotate(model, object.rotation3D.x, glm::vec3(1.0f, 0.0f, 0.0f));
-    model = glm::rotate(model, object.rotation3D.y, glm::vec3(0.0f, 1.0f, 0.0f));
-    model = glm::rotate(model, object.rotation3D.z, glm::vec3(0.0f, 0.0f, 1.0f));
-    model = glm::scale(model, object._scale);
-
-    ImGuizmo::SetDrawlist(ImGui::GetWindowDrawList());
-    ImGuizmo::SetRect(x, y, width, height);
-    ImGuizmo::OPERATION operation = ImGuizmo::TRANSLATE;
-    if (transformTool == SandboxTransformTool::Rotate)
-        operation = ImGuizmo::ROTATE;
-    else if (transformTool == SandboxTransformTool::Scale)
-        operation = ImGuizmo::SCALE;
-
-    float snap[3] = {translationSnap, translationSnap, translationSnap};
-    if (transformTool == SandboxTransformTool::Rotate)
-        snap[0] = snap[1] = snap[2] = 15.0f;
-    else if (transformTool == SandboxTransformTool::Scale)
-        snap[0] = snap[1] = snap[2] = 0.1f;
-    if (ImGuizmo::Manipulate(glm::value_ptr(view), glm::value_ptr(projection), operation,
-                             ImGuizmo::WORLD, glm::value_ptr(model), nullptr,
-                             snappingEnabled ? snap : nullptr))
-    {
-        float translation[3];
-        float rotationDegrees[3];
-        float scale[3];
-        ImGuizmo::DecomposeMatrixToComponents(glm::value_ptr(model), translation, rotationDegrees, scale);
-        object._position = glm::vec3(translation[0], translation[1], translation[2]);
-        object.rotation3D = glm::radians(glm::vec3(rotationDegrees[0], rotationDegrees[1], rotationDegrees[2]));
-        object._scale = glm::vec3(scale[0], scale[1], scale[2]);
-    }
+    manipulate_selected_object(x, y, width, height, view, projection, false);
 }
 
-void Sandbox::show(float deltaTime)
+void Maker3D::draw_hitbox_overlays(float x, float y, float width, float height)
+{
+    if (width <= 0.0f || height <= 0.0f)
+        return;
+
+    const glm::vec3 direction(
+        cos(verticalAngle) * sin(horizontalAngle),
+        sin(verticalAngle),
+        cos(verticalAngle) * cos(horizontalAngle));
+    const glm::vec3 right(
+        sin(horizontalAngle - 3.14f / 2.0f),
+        0.0f,
+        cos(horizontalAngle - 3.14f / 2.0f));
+    const glm::vec3 up = glm::cross(right, direction);
+    const glm::mat4 view = glm::lookAt(position, position + direction, up);
+    const float fov = glm::clamp(initialFoV - 5.0f * mouseWheel, 1.0f, 90.0f);
+    const glm::mat4 projection = glm::perspective(glm::radians(fov), width / height, 0.1f, 100.0f);
+    MakerScene::draw_hitbox_overlays(x, y, width, height, view, projection, false);
+}
+
+void Maker3D::show(float deltaTime)
 {
     glDisable(GL_CULL_FACE);
     glEnable(GL_DEPTH_TEST);
@@ -258,7 +240,7 @@ void Sandbox::show(float deltaTime)
 
     shader.setMatrix4("View", view);
 
-    for (const auto &object : gameObjects)
+    for (const auto &object : objects())
     {
         const auto meshIt = ResourceManager::Meshes.find(object->assetId);
         if (meshIt == ResourceManager::Meshes.end())

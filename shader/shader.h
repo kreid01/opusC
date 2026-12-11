@@ -54,6 +54,11 @@ public:
     {
         glUniform1i(glGetUniformLocation(_id, name.c_str()), (int)val);
     }
+
+    void setFloat(const std::string &name, float value)
+    {
+        glUniform1f(glGetUniformLocation(_id, name.c_str()), value);
+    }
 };
 
 class shader_loader

@@ -60,6 +60,12 @@ void SpriteRenderer::DrawSprite(Texture2D &texture, GameObject &object)
     glBindVertexArray(0);
 }
 
+void SpriteRenderer::SetProjection(const glm::mat4 &projection)
+{
+    this->shader.use();
+    this->shader.setMatrix4("projection", projection);
+}
+
 SpriteRenderer::~SpriteRenderer()
 {
     glDeleteVertexArrays(1, &this->quadVAO);
